@@ -46,7 +46,8 @@ Bu dosya, insan ya da yapay, bu repoda görev alan herkesin **ilk** okuduğu dos
 ## 7. Dosya haritası
 | Dosya | Ne için |
 |---|---|
-| `AGENTS.md` | bu dosya |
+| `AGENTS.md` | bu dosya (`CLAUDE.md` yalnız `@AGENTS.md` import satırı taşır) |
+| `.claude/settings.json` | Claude Code için önceden verilmiş komut izinleri (dotnet, git); force-push ve reset --hard yasak |
 | `README.md` | durum, kararlar, MVP kapsamı, §8 yapım planı, §5 açık sorular |
 | `PROJECT-STRUCTURE.md` | solution ağacı, kurallar, teknoloji yığını, durum takibi |
 | `concepts/README.md` | görev dizini (durumlu) |
