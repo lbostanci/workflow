@@ -1,0 +1,368 @@
+<title>Workflow Engine Tasarım</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap">
+<style>
+/* Layout: tek sütun teknik brief; sticky yan içindekiler geniş ekranda, mobilde üstte. */
+:root{
+  --bg:#f7f6f2; --surface:#ffffff; --fg:#1d2126; --muted:#5d6670; --line:#dcd9d1;
+  --accent:#2a5f7a; --accent-soft:#e3eef3; --ok:#2f7a4a; --warn:#a56b11; --code-bg:#edebe5;
+  --display:"Fraunces",Georgia,serif; --body:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#14171b; --surface:#1c2026; --fg:#e6e4df; --muted:#9aa3ad; --line:#2d333b;
+  --accent:#7fb3cc; --accent-soft:#1f3340; --ok:#6fbf8a; --warn:#d9a24a; --code-bg:#0f1215; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#14171b; --surface:#1c2026; --fg:#e6e4df; --muted:#9aa3ad; --line:#2d333b;
+  --accent:#7fb3cc; --accent-soft:#1f3340; --ok:#6fbf8a; --warn:#d9a24a; --code-bg:#0f1215; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.6 var(--body);margin:0;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 64px}
+.wrap{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:220px minmax(0,1fr);gap:48px}
+@media (max-width:860px){.wrap{grid-template-columns:1fr;gap:24px}}
+nav.toc{position:sticky;top:env(safe-area-inset-top,0px);align-self:start;padding-top:40px;font-size:14px}
+@media (max-width:860px){nav.toc{position:static;padding-top:24px;border-bottom:1px solid var(--line);padding-bottom:16px}}
+nav.toc ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+@media (max-width:860px){nav.toc ol{flex-direction:row;flex-wrap:wrap;gap:6px 16px}}
+nav.toc a{color:var(--muted);text-decoration:none}
+nav.toc a:hover,nav.toc a:focus{color:var(--accent)}
+nav.toc .lbl{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+main{min-width:0;padding-top:40px}
+header.hero{border-bottom:1px solid var(--line);padding-bottom:28px;margin-bottom:40px}
+.eyebrow{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);font-weight:600}
+h1{font:600 clamp(32px,5vw,46px)/1.1 var(--display);margin:8px 0 12px;text-wrap:balance;letter-spacing:-.01em}
+.lead{font-size:18px;color:var(--muted);max-width:62ch;margin:0}
+.meta{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:18px;font-size:13px;color:var(--muted)}
+.meta b{color:var(--fg);font-weight:500}
+h2{font:600 26px/1.2 var(--display);margin:48px 0 14px;text-wrap:balance;scroll-margin-top:24px}
+h3{font:600 17px/1.3 var(--body);margin:26px 0 8px}
+p{max-width:70ch}
+ul{padding-left:20px;max-width:72ch}
+li{margin:4px 0}
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:1px 5px;border-radius:3px}
+pre{background:var(--code-bg);padding:14px 16px;border-radius:6px;overflow-x:auto;font:13.5px/1.5 var(--mono);margin:12px 0}
+pre code{background:none;padding:0;font-size:inherit}
+table{border-collapse:collapse;width:100%;font-size:14.5px;margin:12px 0}
+.tbl{overflow-x:auto}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+td code{white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:14px 0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px 18px;min-width:0}
+.card h4{margin:0 0 6px;font:600 15px/1.3 var(--body)}
+.card p{font-size:14px;color:var(--muted);margin:0}
+.card .k{font-family:var(--mono);font-size:12px;color:var(--accent);margin-bottom:6px}
+.card .ref{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.card .ref code{font-size:11.5px}
+.pill{display:inline-block;font:500 11px/1 var(--mono);letter-spacing:.04em;padding:4px 7px;border-radius:3px;background:var(--accent-soft);color:var(--accent);vertical-align:middle}
+.pill.v2{background:transparent;border:1px solid var(--line);color:var(--muted)}
+.callout{border-left:3px solid var(--accent);background:var(--surface);padding:12px 16px;margin:16px 0;max-width:72ch}
+.callout p{margin:0;font-size:15px}
+.callout.docs{margin-bottom:8px}
+.callout.docs ul{margin:8px 0 0;font-size:14.5px}
+.tid{font:500 12px/1 var(--mono);color:var(--accent);background:var(--accent-soft);padding:3px 6px;border-radius:3px;white-space:nowrap}
+.wave{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
+.wave .no{font:600 22px/1 var(--display);color:var(--accent)}
+.wave h4{margin:0 0 4px;font:600 15px/1.3 var(--body)}
+.wave p{margin:4px 0 0;font-size:14px;color:var(--muted)}
+.wave .ids{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.wave.crit h4::after{content:"kritik yol";font:500 11px/1 var(--mono);letter-spacing:.04em;color:var(--warn);border:1px solid var(--warn);padding:2px 6px;border-radius:3px;margin-left:8px;vertical-align:middle}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0;font-family:var(--mono);font-size:13px}
+.flow .n{background:var(--surface);border:1px solid var(--line);padding:6px 10px;border-radius:4px}
+.flow .n.init{border-color:var(--accent)}
+.flow .n.fin{border-color:var(--ok)}
+.flow .a{color:var(--muted)}
+.layers{display:flex;flex-direction:column;gap:6px;margin:14px 0;max-width:720px}
+.layer{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;align-items:baseline;padding:10px 14px;background:var(--surface);border:1px solid var(--line);border-radius:4px;font-size:14px}
+.layer b{font-family:var(--mono);font-weight:500;color:var(--accent)}
+@media (max-width:520px){.layer{grid-template-columns:1fr}}
+.algo{counter-reset:s;list-style:none;padding:0;max-width:76ch}
+.algo li{counter-increment:s;display:grid;grid-template-columns:32px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.algo li::before{content:counter(s,decimal-leading-zero);font:500 13px/1.7 var(--mono);color:var(--accent)}
+.status{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.status div{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:10px 12px;font-size:13.5px}
+.status div b{display:block;font-family:var(--mono);font-weight:500;margin-bottom:3px}
+.status .yes{border-top:3px solid var(--ok)}
+.status .no{border-top:3px solid var(--warn)}
+footer{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+
+<div class="wrap">
+<nav class="toc" aria-label="İçindekiler">
+  <div class="lbl">İçindekiler</div>
+  <ol>
+    <li><a href="#ozet">Özet</a></li>
+    <li><a href="#neden">Neden referans alıyoruz</a></li>
+    <li><a href="#model">Kavram modeli</a></li>
+    <li><a href="#ornek">Örnek süreç</a></li>
+    <li><a href="#runtime">Runtime ve ölçekleme</a></li>
+    <li><a href="#algoritma">Geçiş algoritması</a></li>
+    <li><a href="#gozlem">Gözlemlenebilirlik</a></li>
+    <li><a href="#mimari">Katmanlar</a></li>
+    <li><a href="#kararlar">Kararlar</a></li>
+    <li><a href="#nasil">Nasıl geliştiriyoruz</a></li>
+    <li><a href="#dalgalar">Yapım dalgaları</a></li>
+    <li><a href="#yolharitasi">Yol haritası</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="hero">
+  <div class="eyebrow">Tasarım brief · v0.1</div>
+  <h1>Workflow Engine</h1>
+  <p class="lead">.NET uygulamalarına gömülen, JSON şema ile tanımlanan, çoklu sunucuda koordinatörsüz çalışan ve her adımda ne kadar beklendiğini raporlayan genel amaçlı iş akışı motoru.</p>
+  <div class="meta">
+    <span>Durum: <b>Görev listeleri hazır, kod yok</b></span>
+    <span>Referans: <b>Optimajet Workflow Engine .NET</b></span>
+    <span>Tarih: <b>3 Kasım 2026</b></span>
+  </div>
+</header>
+
+<div class="callout docs">
+  <p><strong>Bu sayfa özet.</strong> Geliştirme sırasında tek doğru kaynak repo'daki Markdown dokümanlarıdır:</p>
+  <ul>
+    <li><code>README.md</code> — durum, karar günlüğü, MVP kapsamı ve <strong>§8 yapım planı</strong> (hangi görev hangi sırada, hangileri paralel)</li>
+    <li><code>PROJECT-STRUCTURE.md</code> — solution ağacı, teknik kurallar, isimlendirme, görev şablonu</li>
+    <li><code>concepts/&lt;kavram&gt;.md</code> — her kavramın tanımı, referansla farkı, alanları ve sonunda <strong>Görevler</strong> (Girdi / Çıktı / Adımlar / Kabul testi). Bir görevi yapmak için yalnız o dosya + <code>PROJECT-STRUCTURE.md</code> yeter.</li>
+  </ul>
+</div>
+
+<h2 id="ozet">Özet</h2>
+<p>Her uygulama bir noktada çok adımlı süreç yönetmek zorunda kalır: sipariş, onay, ticket, belge akışı. Bunu elle yapmak durum tabloları, zamanlayıcı job'ları ve controller'lara dağılmış koşul mantığı demek. Bu motor, süreci bir <strong>şema</strong> olarak tanımlamayı ve her çalışan kopyayı <strong>process instance</strong> olarak yürütmeyi tek bir soyutlama altında toplar.</p>
+<div class="grid">
+  <div class="card"><div class="k">Gömülü</div><h4>Ayrı servis yok</h4><p>NuGet paketi olarak uygulamaya eklenir, mevcut veritabanına bağlanır. Dağıtım birimi uygulamanın kendisi.</p></div>
+  <div class="card"><div class="k">JSON şema</div><h4>Okunabilir, diff'lenebilir</h4><p>Süreç tanımı versiyon kontrolünde durur; kaydetme anında validator çalışır.</p></div>
+  <div class="card"><div class="k">Stateless runtime</div><h4>N node, koordinatör yok</h4><p>Tüm durum DB'de. Optimistic versiyon + <code>SKIP LOCKED</code> ile timer dağıtımı çekirdekte.</p></div>
+  <div class="card"><div class="k">Gözlemlenebilir</div><h4>Adımda bekleme birinci sınıf veri</h4><p>Her activity ziyareti süreleriyle kaydedilir; SLA eşikleri event üretir, alert sistemi bunu tüketir.</p></div>
+</div>
+
+<h2 id="neden">Neden referans alıyoruz, neyi değiştiriyoruz</h2>
+<p>Optimajet'in modeli 10 yılı aşkın üretim geçmişine sahip ve kavramları iyi oturmuş. Terminolojiyi (Scheme, Activity, Transition, Command, Actor, Rule, Action, Timer) aynen koruyoruz; ekip referans dokümanını okuduğunda bire bir eşleşme görür. Farklılaştığımız yerler:</p>
+<div class="tbl"><table>
+<tr><th>Konu</th><th>Referans</th><th>Biz</th></tr>
+<tr><td>Şema formatı</td><td>XML</td><td>JSON, artan <code>version</code>, <code>definitionHash</code></td></tr>
+<tr><td>Çoklu sunucu</td><td>Ücretli sürüm</td><td>Çekirdekte; lease + <code>SKIP LOCKED</code></td></tr>
+<tr><td>Yan etkiler</td><td>Inline action, at-least-once</td><td>Inline + <strong>outbox</strong> action; outbox geçişle aynı transaction'da</td></tr>
+<tr><td>Bekleme süresi</td><td>History'den türetilir</td><td><code>ActivityStay</code> tablosu; duvar saati ve iş takvimi süresi ayrı</td></tr>
+<tr><td>SLA</td><td>Yok (IdleTimeout süreci taşır)</td><td>Activity üzerinde SLA; eşikler yalnız event üretir</td></tr>
+<tr><td>Expression</td><td>Roslyn C# scripting</td><td>Pluggable: NCalc ve DynamicExpresso, izin listesi</td></tr>
+<tr><td>Condition'suz transition</td><td>Sessizce ateşlenmez</td><td>Validator hatası</td></tr>
+<tr><td>Action/Rule referansı</td><td>String ad + string parametre</td><td>JSON nesnesi</td></tr>
+</table></div>
+
+<h2 id="model">Kavram modeli</h2>
+<p>İki grup: şema katmanı tasarım zamanında yazılır; çalışma zamanı katmanı motorun ürettiği ve yönettiği kayıtlardır.</p>
+
+<h3>Şema katmanı</h3>
+<div class="grid">
+  <div class="card"><h4>Scheme</h4><p>Sürecin tamamı. Her kaydediş yeni <code>schemeId</code> ve <code>version</code>; çalışan instance'lar başladıkları versiyonda kalır, istenirse göç eder.</p><div class="ref"><code>concepts/scheme.md</code> <span class="tid">K-04</span> <span class="tid">K-09</span> <span class="tid">K-10</span></div></div>
+  <div class="card"><h4>Activity</h4><p>Sürecin beklediği adım. <code>name</code> fiziksel, <code>state</code> iş durumu; bir state birden çok activity'de olabilir. Girişte action'lar çalışır.</p><div class="ref"><code>concepts/activity.md</code> <span class="tid">K-01</span> <span class="tid">R-06</span> <span class="tid">R-07</span></div></div>
+  <div class="card"><h4>Transition</h4><p>İki activity arası yönlü geçiş. Trigger: Command / Auto / Timer. Condition "şimdi olabilir mi", Restriction "kim yapabilir".</p><div class="ref"><code>concepts/transition.md</code> <span class="tid">K-02</span> <span class="tid">K-11</span> <span class="tid">K-13</span></div></div>
+  <div class="card"><h4>Command</h4><p>Dışarıdan çağrılan adlandırılmış eylem; input parametreleri taşır. <code>GetAvailableCommands</code> rule'lardan geçenleri döner.</p><div class="ref"><code>concepts/command.md</code> <span class="tid">K-05</span> <span class="tid">R-08</span> <span class="tid">R-09</span></div></div>
+  <div class="card"><h4>Parameter</h4><p>Instance verisi. Amaç: Temporary (geçiş süresince), Persistence (DB), System (motorun değerleri). Tek <code>jsonb</code>; indexed olanlar ayrı tablo.</p><div class="ref"><code>concepts/parameter.md</code> <span class="tid">K-06</span></div></div>
+  <div class="card"><h4>Condition</h4><p>Always / Action / Expression / Otherwise. Seçim: Always → sıralı Action/Expression → Otherwise.</p><div class="ref"><code>concepts/condition.md</code> <span class="tid">K-12</span> <span class="tid">K-14</span></div></div>
+  <div class="card"><h4>Actor / Rule</h4><p>Rule kod (<code>Check</code>, <code>GetIdentities</code>); Actor şemada rule + parametreye verilen ad; Restriction transition'da Allow/Restrict.</p><div class="ref"><code>concepts/actor-rule.md</code> <span class="tid">K-07</span> <span class="tid">R-10</span></div></div>
+  <div class="card"><h4>Action</h4><p>Activity girişinde çalışan kod. <code>inline</code>: geçiş içinde senkron. <code>outbox</code>: aynı transaction'da kuyruğa, worker çalıştırır, retry'lı.</p><div class="ref"><code>concepts/action.md</code> <span class="tid">R-11</span> <span class="tid">R-12</span></div></div>
+  <div class="card"><h4>Timer</h4><p>Interval / Time / Date / DateAndTime / Expression. <code>wdays</code>, <code>whours</code> iş takvimini kullanır. Çıkışta silinir, ateşlenince condition tekrar bakılır.</p><div class="ref"><code>concepts/timer.md</code> <span class="tid">K-00</span> <span class="tid">K-08</span> <span class="tid">K-15</span> <span class="tid">R-04</span></div></div>
+  <div class="card"><h4>Work Calendar</h4><p>Çalışma günleri, saatleri, tatiller, saat dilimi. Takvim-duyarlı timer ve <code>WorkingDurationMs</code> buna dayanır.</p><div class="ref"><code>concepts/work-calendar.md</code> <span class="tid">K-16</span> <span class="tid">R-13</span></div></div>
+  <div class="card"><h4>SLA</h4><p>Activity'de beklenen süre ve eşikler (<code>warnAt</code>, <code>breachAt</code>). Süreci taşımaz; <code>SlaWarning</code>/<code>SlaBreached</code> event üretir.</p><div class="ref"><code>concepts/sla.md</code> <span class="tid">O-04</span></div></div>
+  <div class="card"><h4>Expression</h4><p><code>IExpressionEvaluator</code>; NCalc (analist) ve DynamicExpresso (geliştirici) ayrı paket. Şemada <code>engine</code>, runtime'da izin listesi.</p><div class="ref"><code>concepts/expression.md</code> <span class="tid">X-01</span> <span class="tid">X-02</span> <span class="tid">R-14</span></div></div>
+</div>
+
+<h3>Çalışma zamanı katmanı</h3>
+<div class="grid">
+  <div class="card"><h4>Process Instance</h4><p>Şemanın çalışan kopyası: mevcut activity, parametreler, status, <code>Version</code>, lease. Idle iken yalnız bir DB satırı.</p><div class="ref"><code>concepts/process-instance.md</code> <span class="tid">R-02</span> <span class="tid">R-15</span> <span class="tid">R-16</span></div></div>
+  <div class="card"><h4>Workflow Runtime</h4><p>Motor. <code>CreateInstance</code>, <code>GetAvailableCommands</code>, <code>ExecuteCommand</code>, <code>SetState</code>, <code>Resume</code>, şema göçü. Stateless.</p><div class="ref"><code>concepts/workflow-runtime.md</code> <span class="tid">R-01</span> <span class="tid">R-03</span> <span class="tid">R-05</span> <span class="tid">R-17</span> <span class="tid">R-18</span></div></div>
+  <div class="card"><h4>Persistence</h4><p>Sorumluluğa bölünmüş store arayüzleri; bir geçiş tek transaction. PostgreSQL ilk sağlayıcı, InMemory test için.</p><div class="ref"><code>concepts/persistence.md</code> <span class="tid">P-00</span> <span class="tid">P-10</span> <span class="tid">P-11</span></div></div>
+  <div class="card"><h4>Observability</h4><p><code>ActivityStay</code> + event sink + OpenTelemetry metrikleri + overdue/SLA sorgu API'si.</p><div class="ref"><code>concepts/observability.md</code> <span class="tid">O-01</span> <span class="tid">O-02</span> <span class="tid">O-03</span> <span class="tid">O-05</span></div></div>
+  <div class="card"><h4>Tenant</h4><p>Her kayıtta nullable <code>tenantId</code>. MVP'de yalnız taşınır; filtreleme v2.</p><div class="ref"><code>concepts/tenant.md</code> <span class="tid">T-01</span></div></div>
+  <div class="card"><h4>Subprocess <span class="pill v2">v2</span></h4><p>Paralel alt süreçler. Model alanları ilk günden (root/parent id, nestingLevel, fork), davranış sonra.</p><div class="ref"><code>concepts/subprocess.md</code> <span class="tid">SP-01</span></div></div>
+</div>
+
+<h2 id="ornek">Örnek süreç</h2>
+<p>Üç adımlı fatura onayı. Review adımında 2 iş günü SLA var; onaylayan kişi Manager rolünde olmalı; 10.000 üzeri tutar otomatik olarak Director'a gider.</p>
+<div class="flow">
+  <span class="n init">Draft</span><span class="a">—Submit→</span>
+  <span class="n">Review</span><span class="a">—Approve [Amount ≤ 10000]→</span>
+  <span class="n fin">Approved</span>
+  <span class="a">· Review —Approve [Otherwise]→</span><span class="n">DirectorReview</span>
+  <span class="a">· Review —ReviewDeadline (timer)→</span><span class="n">Escalated</span>
+</div>
+<pre><code>{
+  "code": "InvoiceApproval", "version": 3, "defaultCalendar": "default",
+  "activities": [
+    { "name": "Draft", "state": "Draft", "isInitial": true },
+    { "name": "Review", "state": "Under Review", "isForSetState": true,
+      "implementation": [
+        { "order": 0, "mode": "outbox",
+          "action": { "name": "NotifyReviewer", "parameter": { "channel": "email" } } }
+      ],
+      "sla": { "expected": "2 wdays", "warnAt": ["80%"], "breachAt": "100%" } },
+    { "name": "DirectorReview", "state": "Under Review" },
+    { "name": "Escalated", "state": "Escalated" },
+    { "name": "Approved", "state": "Approved", "isFinal": true }
+  ],
+  "commands": [
+    { "name": "Submit" },
+    { "name": "Approve", "inputParameters": [{ "name": "Comment", "isPersistent": true }] }
+  ],
+  "actors": [
+    { "name": "Manager", "rule": { "name": "IsInRole", "parameter": { "role": "manager" } } }
+  ],
+  "timers": [
+    { "name": "ReviewDeadline", "type": "Interval", "value": "5 wdays" }
+  ],
+  "transitions": [
+    { "name": "Draft_Submit", "from": "Draft", "to": "Review",
+      "trigger": { "type": "Command", "command": "Submit" },
+      "conditions": [{ "type": "Always" }] },
+    { "name": "Review_Approve", "from": "Review", "to": "Approved", "classifier": "Direct",
+      "trigger": { "type": "Command", "command": "Approve" },
+      "restrictions": [{ "type": "Allow", "actor": "Manager" }],
+      "conditions": [{ "type": "Expression", "engine": "ncalc", "expression": "Amount <= 10000" }] },
+    { "name": "Review_Director", "from": "Review", "to": "DirectorReview",
+      "trigger": { "type": "Command", "command": "Approve" },
+      "restrictions": [{ "type": "Allow", "actor": "Manager" }],
+      "conditions": [{ "type": "Otherwise" }] },
+    { "name": "Review_Timeout", "from": "Review", "to": "Escalated",
+      "trigger": { "type": "Timer", "timer": "ReviewDeadline" },
+      "conditions": [{ "type": "Always" }] }
+  ]
+}</code></pre>
+
+<h2 id="runtime">Runtime ve ölçekleme</h2>
+<p>Üç yük profili var ve darboğazları farklı: komut yürütme (latency), timer işleme (throughput), toplu işlemler (fan-out). Ortak ilke: <strong>durum DB'de, motor stateless.</strong> Her node aynı kodu çalıştırır; ölçekleme node sayısından ibaret.</p>
+<div class="grid">
+  <div class="card"><h4>Optimistic concurrency</h4><p><code>ProcessInstance.Version</code>; <code>UPDATE … WHERE Version = @v</code>. Çakışma <code>ConcurrencyException</code>, çağıran yeniler. DB-bağımsız, ucuz.</p></div>
+  <div class="card"><h4>Lease</h4><p><code>LockedBy</code> / <code>LockedUntil</code>. <code>Running</code> + süresi dolmuş lease = yetim; kurtarma politikası devreye girer. Ayrı restorer mekanizmasına gerek yok.</p></div>
+  <div class="card"><h4>Claim-based timer</h4><p><code>SELECT … FOR UPDATE SKIP LOCKED</code> ile batch claim. N node aynı tabloyu çekse de aynı timer'ı iki kez almaz. Leader seçimi yok.</p></div>
+  <div class="card"><h4>Bounded worker pool</h4><p>Timer, SLA, auto-zincir ve outbox işleri <code>Channel&lt;T&gt;</code> havuzunda; <code>MaxConcurrency</code> backpressure sağlar.</p></div>
+  <div class="card"><h4>Tek transaction</h4><p>Instance + parametre + history + stay + timer + outbox + event tek commit. Yarım geçiş yok.</p></div>
+  <div class="card"><h4>Outbox</h4><p>Dış sistem çağrıları geçişle aynı transaction'da kuyruğa yazılır. Geçiş kaydedildiyse action mutlaka denenir; retry + backoff.</p></div>
+</div>
+<div class="callout"><p>Motor exactly-once yan etki garantisi vermez; bunu kimse veremez çünkü workflow DB'si ile dış sistem aynı transaction'a girmez. Outbox, "geçiş oldu ama e-posta gitmedi" sınıfını ortadan kaldırır; idempotency hâlâ action'ın işidir.</p></div>
+
+<h3>Process status</h3>
+<div class="status">
+  <div class="yes"><b>Initialized</b>Oluşturuldu, initial activity'de</div>
+  <div class="no"><b>Running</b>Yürütülüyor; başka komut reddedilir</div>
+  <div class="yes"><b>Idled</b>Bekliyor; komut/timer kabul eder</div>
+  <div class="no"><b>Finalized</b>Final activity'de durdu</div>
+  <div class="yes"><b>Error</b>Hata; komut/timer ile devam edebilir</div>
+  <div class="no"><b>Terminated</b>Hata; devam yolu yok</div>
+</div>
+<p>Hata sonrası: mevcut activity'den komut veya timer çıkışı varsa <code>Error</code>, yoksa <code>Terminated</code>. Üçü de <code>SetState</code> / <code>Resume</code> ile <code>Running</code>'e dönebilir.</p>
+
+<h2 id="algoritma">Geçiş yürütme algoritması</h2>
+<ol class="algo">
+  <li>Instance yükle. <code>Finalized</code>/<code>Terminated</code> → reddet. <code>Running</code> + geçerli lease → <code>ConcurrencyException</code>.</li>
+  <li><code>Running</code>'e al, lease yaz (versiyonlu update).</li>
+  <li>Trigger'a uyan outgoing transition'ları bul (komut adı / timer adı / auto).</li>
+  <li>Command ise restriction'ları rule provider ile değerlendir; geçmeyenleri ele. Hiç kalmazsa <code>CommandRejected</code>.</li>
+  <li>Condition seçimi: Always → sıralı Action/Expression → Otherwise.</li>
+  <li>Kaynak activity'nin <code>ActivityStay</code> satırını kapat (süreler yaz); bekleyen timer ve SLA kayıtlarını sil.</li>
+  <li><code>Previous*</code> alanlarını güncelle, <code>CurrentActivity = To</code>, yeni stay aç.</li>
+  <li>Hedef action'larını <code>order</code> ile çalıştır: inline hemen, outbox kuyruğa. Exception → <code>exceptionsHandlers</code>.</li>
+  <li>Hedef activity'nin timer'larını ve SLA eşiklerini kaydet.</li>
+  <li>Parametre, history, outbox, event kayıtlarını <strong>tek transaction</strong>'da yaz; <code>Version++</code>.</li>
+  <li>Hedeften çıkan Auto transition varsa 3–10'u zincirle.</li>
+  <li>Final activity ise <code>Finalized</code>, değilse <code>Idled</code>; lease bırak.</li>
+</ol>
+
+<h2 id="gozlem">Gözlemlenebilirlik</h2>
+<p>Hedef: bir sürecin hangi adımda ne kadar beklediğini raporlamak ve bunun üzerine ayrı bir alert mekanizması kurabilmek. Alert sistemi motora girmez; motor onu üç katmanda besler.</p>
+<div class="layers">
+  <div class="layer"><b>Veri</b><span><code>ActivityStay</code>: her ziyaret bir satır; <code>enteredAt</code>, <code>exitedAt</code>, <code>durationMs</code> (duvar saati), <code>workingDurationMs</code> (iş takvimi), giriş/çıkış sebebi, kim tetikledi, SLA deadline. <code>ProcessInstance.CurrentActivityEnteredAt</code> ile anlık "N saattir bekleyenler" tek tablodan.</span></div>
+  <div class="layer"><b>Sinyal</b><span><code>IWorkflowEventSink</code>: ActivityEntered/Exited, TransitionExecuted, CommandRejected, Process*, Timer*, SlaWarning/Breached/Recovered, OutboxItemFailed, LeaseExpired. Outbox sink geçişle aynı transaction'da, process başına sıralı.</span></div>
+  <div class="layer"><b>Tüketim</b><span>OpenTelemetry metrikleri (<code>workflow.activity.dwell_seconds</code>, <code>active_count</code>, <code>sla.breach_total</code>, <code>timer.lag_seconds</code>, <code>outbox.pending</code>) ve sorgu API'si (<code>GetActivityStays</code>, <code>QueryStays</code>, <code>GetOverdueProcesses</code>, <code>GetSlaStatus</code>).</span></div>
+</div>
+<h3>Bir alert senaryosu</h3>
+<p>Instance Review'a girer; SLA <code>2 wdays</code>, <code>warnAt 80%</code>. Stay açılır, deadline hesaplanır, iki SLA timer'ı kaydedilir. 1,6 iş günü sonra timer worker <code>SlaWarning</code>'i outbox'a yazar; alert servisi tüketir, Slack'e düşer. 2 iş günü dolunca <code>SlaBreached</code>, <code>breach_total</code> artar, Grafana kuralı ateşler. Kullanıcı onaylayınca <code>ActivityExited</code> (iş süresiyle) ve <code>SlaRecovered</code> gelir.</p>
+
+<h2 id="mimari">Katmanlar</h2>
+<div class="layers">
+  <div class="layer"><b>Core</b><span>Model, JSON parser/validator, executor, condition seçimi. Saf; I/O yok. Birim testlerin tamamı burada koşar.</span></div>
+  <div class="layer"><b>Persistence</b><span>Store arayüzleri (<code>ISchemeStore</code>, <code>IProcessStore</code>, <code>ITimerStore</code>, <code>IHistoryStore</code>, <code>IOutboxStore</code>, <code>ICalendarStore</code>, <code>IUnitOfWork</code>) + PostgreSQL + InMemory.</span></div>
+  <div class="layer"><b>Runtime</b><span>Instance yaşam döngüsü, komut/timer/SLA yürütme, worker pool, outbox worker, heartbeat.</span></div>
+  <div class="layer"><b>Extensibility</b><span><code>IWorkflowAction</code>, <code>IWorkflowCondition</code>, <code>IRuleProvider</code>, <code>IExpressionEvaluator</code>, <code>IWorkflowEventSink</code>. Hepsi DI'dan çözülür.</span></div>
+  <div class="layer"><b>Expressions</b><span><code>.NCalc</code>, <code>.DynamicExpresso</code> ayrı paketler; çekirdek ikisine bağımlı değil.</span></div>
+  <div class="layer"><b>Host / API <span class="pill v2">v3</span></b><span>HTTP API, Designer. Sonraya.</span></div>
+</div>
+
+<h2 id="kararlar">Kararlar</h2>
+<div class="tbl"><table>
+<tr><th>#</th><th>Karar</th><th>Gerekçe</th></tr>
+<tr><td>1</td><td>.NET, gömülü kütüphane</td><td>Referansla aynı dağıtım modeli; ayrı servis operasyonel yük getirir</td></tr>
+<tr><td>2</td><td>JSON şema</td><td>Okunabilirlik, diff, modern tooling</td></tr>
+<tr><td>3</td><td>Genel amaçlı</td><td>Domain'e özel kısıt yok</td></tr>
+<tr><td>4</td><td>Referans terminolojisi aynen</td><td>Zihinsel model ve dokümantasyon bire bir eşleşir</td></tr>
+<tr><td>5</td><td>Pluggable expression, NCalc + DynamicExpresso, izin listesi</td><td>Analist ve geliştirici kitlesine ayrı güvenlik yüzeyi</td></tr>
+<tr><td>6</td><td>Action/Rule/Expression referansı JSON nesnesi</td><td>Yapılandırılmış parametre</td></tr>
+<tr><td>7</td><td>Artan <code>version</code></td><td>Sıralama, debug, raporlama</td></tr>
+<tr><td>8</td><td><code>tenantId</code> ilk günden, davranış sonra</td><td>İleride migration yazmamak</td></tr>
+<tr><td>9</td><td>Outbox action MVP'de</td><td>Kullanıcılar ilk günden doğru deseni öğrenir</td></tr>
+<tr><td>10</td><td>Duvar saati + iş takvimi süresi birlikte</td><td>"3 gün" ve "2 iş günü" ayrı sorular</td></tr>
+<tr><td>11</td><td>SLA + Work Calendar MVP'de</td><td>Takvim-duyarlı süre takibi bunu zorunlu kılar</td></tr>
+<tr><td>12</td><td>Condition'suz transition validator hatası</td><td>Referansın sessiz davranışı kafa karıştırıyor</td></tr>
+</table></div>
+
+<h2 id="nasil">Nasıl geliştiriyoruz</h2>
+<p>Her kavram dosyasının sonunda o kavramın görevleri var. Bir görev, başka bir yere bakmadan yapılabilecek detayda yazıldı: hangi tipler üretilecek, hangi adımlar izlenecek, hangi test geçince bitmiş sayılacak. Görev kimlikleri katmanı söyler:</p>
+<div class="tbl"><table>
+<tr><th>Önek</th><th>Katman</th><th>Proje</th><th>Nerede tanımlı</th></tr>
+<tr><td><span class="tid">K</span></td><td>Core — model, parser, validator, seçim algoritması. Saf, I/O yok.</td><td><code>WorkflowEngine.Core</code></td><td><code>concepts/scheme, activity, transition, command, parameter, condition, actor-rule, timer, work-calendar, annotation-localization</code></td></tr>
+<tr><td><span class="tid">P</span></td><td>Persistence — store arayüzleri, InMemory, PostgreSQL</td><td><code>WorkflowEngine.Persistence.*</code></td><td><code>concepts/persistence.md</code></td></tr>
+<tr><td><span class="tid">R</span></td><td>Runtime — yürütme, worker'lar, API fasadı</td><td><code>WorkflowEngine.Runtime</code></td><td><code>concepts/workflow-runtime, process-instance, command, action, timer, activity, actor-rule</code></td></tr>
+<tr><td><span class="tid">O</span></td><td>Observability — stay, event, metrik, sorgu</td><td><code>WorkflowEngine.Observability</code></td><td><code>concepts/observability.md, sla.md</code></td></tr>
+<tr><td><span class="tid">X</span></td><td>Expressions — NCalc, DynamicExpresso</td><td><code>WorkflowEngine.Expressions.*</code></td><td><code>concepts/expression.md</code></td></tr>
+<tr><td><span class="tid">T</span> <span class="tid">SP</span></td><td>Tenant, Subprocess (MVP'de yalnız alanlar)</td><td>—</td><td><code>concepts/tenant.md, subprocess.md</code></td></tr>
+<tr><td><span class="tid">S</span></td><td>Scenarios — data-driven uçtan uca testler, 2-node simülasyon, yük</td><td><code>tests/WorkflowEngine.Scenarios</code></td><td><code>README.md §8</code></td></tr>
+</table></div>
+<h3>Teknoloji yığını</h3>
+<div class="tbl"><table>
+<tr><th>Alan</th><th>Seçim</th></tr>
+<tr><td>Platform</td><td>.NET 10 LTS, C# 14; NuGet paketleri, ayrı servis yok</td></tr>
+<tr><td>Çekirdek</td><td><code>System.Text.Json</code>, <code>System.Collections.Immutable</code>, keyed DI, <code>BackgroundService</code>, <code>System.Threading.Channels</code>, <code>TimeProvider</code></td></tr>
+<tr><td>Telemetri</td><td><code>System.Diagnostics.Metrics</code> + <code>ActivitySource</code> (OpenTelemetry uyumlu; exporter uygulamanın)</td></tr>
+<tr><td>Veritabanı</td><td>PostgreSQL 14+; <strong>EF Core 10</strong> + Npgsql provider; migrations EF Core; <code>SKIP LOCKED</code> / <code>RETURNING</code> gibi sorgular EF üzerinden ham SQL</td></tr>
+<tr><td>Expression</td><td>NCalc, DynamicExpresso (ayrı paketler, izin listesi)</td></tr>
+<tr><td>Test</td><td>xUnit, FluentAssertions, NSubstitute, Testcontainers; sözleşme testleri InMemory ve Postgres'te aynı</td></tr>
+<tr><td>Kullanılmayan</td><td>Dapper, MediatR, MassTransit, Hangfire, Roslyn scripting, Redis — koordinasyon tamamen DB üzerinden</td></tr>
+</table></div>
+<h3>Bir görevi almak</h3>
+<ol class="algo">
+  <li><code>README.md §8</code>'de bulunduğumuz dalgayı bul; dalgadaki görevler birbirinden bağımsız, istediğini al.</li>
+  <li>Görevin kavram dosyasını aç; <strong>Girdi</strong> satırındaki görevlerin bittiğini doğrula.</li>
+  <li><code>PROJECT-STRUCTURE.md</code>'deki kuralları uygula (record'lar, <code>TimeProvider</code>, keyed DI, <code>ct</code> son parametre).</li>
+  <li><strong>Adımlar</strong>'ı izle; <strong>Çıktı</strong>'daki dosyalar oluşsun.</li>
+  <li><strong>Kabul testi</strong> yeşil olmadan görev bitmez. Persistence için sözleşme testleri InMemory ve Postgres'te aynı çalışır.</li>
+  <li>Kararı etkileyen bir sapma olduysa <code>README.md §2</code> karar günlüğüne satır ekle.</li>
+</ol>
+
+<h2 id="dalgalar">Yapım dalgaları</h2>
+<p>Bir görev, Girdi'sindeki görevler bitmeden başlamaz. Aynı dalgadakiler paralel. Kritik yol: <code>K-00 → K-01/K-02 → K-04 → K-09/K-12 → P-00 → P-10 → K-11 → R-02 → R-03 → R-09 → R-04 → S-02</code>.</p>
+<div class="wave"><div class="no">0</div><div><h4>İskelet</h4><p>Solution, proje dosyaları, CI. <code>dotnet build</code> yeşil.</p></div></div>
+<div class="wave crit"><div class="no">1</div><div><h4>Temel tipler</h4><p>Tüm model record'ları. 8 bağımsız görev; 8 kişi paralel çalışabilir.</p><div class="ids"><span class="tid">K-00</span><span class="tid">K-01</span><span class="tid">K-02</span><span class="tid">K-05</span><span class="tid">K-06</span><span class="tid">K-07</span><span class="tid">K-08</span><span class="tid">O-03</span></div></div></div>
+<div class="wave crit"><div class="no">2</div><div><h4>Şema</h4><p>SchemeDefinition, WorkCalendar, Annotation/Localization.</p><div class="ids"><span class="tid">K-04</span><span class="tid">K-16</span><span class="tid">K-17</span></div></div></div>
+<div class="wave crit"><div class="no">3</div><div><h4>Parse ve arayüzler</h4><p>Örnek şema JSON'dan yüklenir; tüm extensibility ve persistence arayüzleri derlenir.</p><div class="ids"><span class="tid">K-09</span><span class="tid">K-12</span><span class="tid">P-00</span><span class="tid">SP-01</span></div></div></div>
+<div class="wave crit"><div class="no">4</div><div><h4>Çekirdek yürütme</h4><p>Validator, condition/restriction değerlendirme, timer hesabı, InMemory store, iki expression paketi. Postgres burada başlar, dalga 9'a kadar sürebilir.</p><div class="ids"><span class="tid">K-10</span><span class="tid">K-13</span><span class="tid">K-14</span><span class="tid">K-15</span><span class="tid">P-10</span><span class="tid">X-01</span><span class="tid">X-02</span><span class="tid">P-11 ⟶</span></div></div></div>
+<div class="wave crit"><div class="no">5</div><div><h4>Selector ve runtime iskeleti</h4><p>Henüz geçiş yok; her parça ayrı test edilir.</p><div class="ids"><span class="tid">K-11</span><span class="tid">R-01</span><span class="tid">R-02</span><span class="tid">R-10</span><span class="tid">R-13</span><span class="tid">R-14</span><span class="tid">O-02</span><span class="tid">T-01</span></div></div></div>
+<div class="wave crit"><div class="no">6</div><div><h4>Geçiş motoru</h4><p><strong>İlk uçtan uca geçiş.</strong> R-03 tek kişilik ve en kritik görev; diğer üçü ona parça hazırlar.</p><div class="ids"><span class="tid">R-03</span><span class="tid">R-11</span><span class="tid">O-01</span><span class="tid">R-15</span></div></div></div>
+<div class="wave crit"><div class="no">7</div><div><h4>Komut yüzeyi ve arka plan</h4><p>Timer ateşler, outbox action çalışır, SLA event üretir.</p><div class="ids"><span class="tid">R-08</span><span class="tid">R-09</span><span class="tid">R-04</span><span class="tid">R-12</span><span class="tid">R-06</span><span class="tid">O-04</span></div></div></div>
+<div class="wave"><div class="no">8</div><div><h4>Tamamlayıcılar</h4><p>Lease expiry, timeout'lar, SetState/Resume, şema göçü, sorgu API, runtime fasadı. API yüzeyi tamam.</p><div class="ids"><span class="tid">R-05</span><span class="tid">R-07</span><span class="tid">R-16</span><span class="tid">R-17</span><span class="tid">O-05</span><span class="tid">R-18</span></div></div></div>
+<div class="wave crit"><div class="no">9</div><div><h4>Doğrulama</h4><p>Data-driven senaryolar, Postgres entegrasyon, 2-node simülasyon, yük testi, örnek host. <strong>MVP tamam.</strong></p><div class="ids"><span class="tid">S-01</span><span class="tid">S-02</span><span class="tid">S-03</span><span class="tid">S-04</span><span class="tid">S-05</span></div></div></div>
+
+<h2 id="yolharitasi">Yol haritası</h2>
+<div class="grid">
+  <div class="card"><div class="k">MVP</div><h4>Çekirdek + gözlemlenebilirlik</h4><p>Tüm şema modeli, stateless runtime, timer/SLA/outbox worker'ları, ActivityStay, event sink, metrikler, PostgreSQL + InMemory, iki expression paketi.</p></div>
+  <div class="card"><div class="k">v2</div><h4>Operasyon ve genişleme</h4><p>Node rol ayrımı, yetim recovery politikaları, Subprocess davranışı, Localization API, PreExecution simülasyonu, çoklu takvim, tenant filtresi.</p></div>
+  <div class="card"><div class="k">v3</div><h4>Yüzey</h4><p>History/stay partitioning, bulk API, HTTP API, Designer, ek DB sağlayıcıları.</p></div>
+</div>
+<h3>Sonraki adım</h3>
+<p>Dalga 0 ve 1: solution iskeleti, ardından sekiz bağımsız model görevi. Detay <code>README.md §8</code>.</p>
+
+<footer>Kaynak dokümanlar: <code>README.md</code> (durum, kararlar, §8 yapım planı) · <code>PROJECT-STRUCTURE.md</code> (kurallar) · <code>concepts/*.md</code> (kavram + görevler). Referans: <a href="https://docs.workflowengine.io/">docs.workflowengine.io</a>.</footer>
+</main>
+</div>

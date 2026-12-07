@@ -1,0 +1,133 @@
+# Workflow Runtime (Motor)
+
+## Tanım
+Şemayı yükleyen, instance oluşturan, komut/timer işleyen, geçişleri yürüten ve kaydeden merkezi nesne. Uygulamaya DI ile gömülür; ayrı servis yok.
+
+## Referans ne yapıyor
+- `WorkflowRuntime` tek nesne; tek-sunucu varsayılan, çoklu-sunucu ücretli.
+- API: `CreateInstanceAsync`, `GetAvailableCommandsAsync`, `ExecuteCommandAsync`, `SetStateAsync`, `SetActivityWith/WithoutExecutionAsync`, `ResumeAsync`, `GetProcessStatusAsync`, `GetCurrentActivityNameAsync`, `GetCurrentStateNameAsync`, `SetSchemeIsObsoleteAsync`, `UpdateSchemeIfObsoleteAsync`, `PreExecuteAsync`.
+
+## Biz ne yapıyoruz
+- **Stateless**: bellekte yalnız şema cache'i (`schemeId` immutable → invalidation yok; `code → güncel schemeId` kısa TTL).
+- Her node aynı kodu çalıştırır; ölçekleme = node sayısı.
+- Çoklu node koordinasyonu çekirdekte: `Version`, lease, SKIP LOCKED, heartbeat tablosu.
+- Aynı API yüzeyi + gözlemlenebilirlik sorguları (bkz. [Observability](observability.md)).
+
+## API
+```csharp
+Task<ProcessInstance> CreateInstanceAsync(CreateInstanceParams p, CancellationToken ct);
+Task<IReadOnlyList<WorkflowCommand>> GetAvailableCommandsAsync(Guid processId, string identityId, CancellationToken ct);
+Task<ExecuteResult> ExecuteCommandAsync(WorkflowCommand cmd, string identityId, CancellationToken ct);
+Task SetStateAsync(SetStateParams p, CancellationToken ct);              // yalnız isForSetState; rule kontrolü YOK
+Task SetActivityWithExecutionAsync(...);  Task SetActivityWithoutExecutionAsync(...);
+Task<ExecuteResult> ResumeAsync(ResumeParams p, CancellationToken ct);
+Task<ProcessStatus> GetProcessStatusAsync(Guid processId, CancellationToken ct);
+Task<string> GetCurrentActivityNameAsync(Guid processId, CancellationToken ct);
+Task<string> GetCurrentStateNameAsync(Guid processId, CancellationToken ct);
+Task SetSchemeIsObsoleteAsync(string schemeCode, CancellationToken ct);
+Task<bool> UpdateSchemeIfObsoleteAsync(Guid processId, bool ignoreAutoSchemeUpdate, CancellationToken ct);
+```
+
+## Geçiş yürütme algoritması
+1. Instance yükle. Status `Finalized`/`Terminated` → reddet. `Running` + geçerli lease → `ConcurrencyException`.
+2. `Running`'e al, lease yaz (`UPDATE ... WHERE Version = @v`; çakışma → `ConcurrencyException`).
+3. Trigger'a uyan outgoing transition'ları bul (command adı / timer adı / auto).
+4. Command ise restriction'ları `IRuleProvider` ile değerlendir; geçmeyenleri ele. Hiç kalmazsa `CommandRejected`.
+5. Condition seçimi: `Always` → sıralı `Action`/`Expression` → `Otherwise`.
+6. Kaynak activity için `ActivityStay.ExitedAt` + süreler yaz; bekleyen timer/SLA kayıtlarını sil; `ActivityExited` event.
+7. `Previous*` alanlarını güncelle, `CurrentActivity = To`, `CurrentActivityEnteredAt = now`; yeni `ActivityStay` aç; `ActivityEntered` event.
+8. Hedef `implementation[]` action'larını `order`'a göre çalıştır: `inline` → hemen; `outbox` → kuyruğa yaz. Exception → `exceptionsHandlers`.
+9. Hedef activity'nin timer'larını ve SLA eşiklerini kaydet.
+10. Persistent parametreler, transition history, outbox kayıtları, event'ler — **tek transaction**, `Version++`.
+11. Hedeften çıkan `Auto` transition var mı? Varsa 3–10'u zincirle (worker pool'da).
+12. Zincir bitti: final activity ise `Finalized`, değilse `Idled`; lease bırak.
+13. Herhangi bir adımda yakalanmamış hata: komut/timer çıkışı varsa `Error`, yoksa `Terminated`; `ProcessErrored`/`ProcessTerminated` event.
+
+## Thread modeli
+- Komutlar çağıranın thread'inde; action'lar `async` + `CancellationToken`.
+- Timer, SLA, auto-zincir ve outbox işleri `Channel<T>` bounded worker pool'da (`MaxConcurrency` yapılandırılır = backpressure).
+- Node rolleri (v2): `AcceptsCommands`, `AcceptsTimers`, `AcceptsOutbox`.
+
+## Konfigürasyon
+```csharp
+services.AddWorkflowEngine(o =>
+{
+    o.UsePostgreSql(connStr);
+    o.DefaultExpressionEngine = "ncalc";
+    o.AllowedExpressionEngines = ["ncalc", "dynamicexpresso"];
+    o.Timers.BatchSize = 50;  o.Timers.PollInterval = TimeSpan.FromSeconds(1);
+    o.Workers.MaxConcurrency = 8;
+    o.Lease.Duration = TimeSpan.FromMinutes(2);
+    o.Events.UseOutboxSink().UseOpenTelemetry();
+})
+.AddAction<NotifyReviewer>()
+.AddRuleProvider<RoleRuleProvider>()
+.AddExpressionEngine<NCalcEvaluator>()
+.AddExpressionEngine<DynamicExpressoEvaluator>();
+```
+
+## MVP durumu
+Tam kapsamda; `PreExecuteAsync`, node rolleri, `IProcessRestorer` v2.
+
+## İlişkili
+[Process Instance](process-instance.md) · [Transition](transition.md) · [Timer](timer.md) · [Action](action.md) · [Persistence](persistence.md) · [Observability](observability.md)
+
+---
+
+## Görevler
+
+Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). Bu dosya Runtime katmanının omurgasıdır; R-03 en kritik görev.
+
+### [ ] R-01 · Runtime iskeleti, options, worker pool, node heartbeat
+- **Girdi:** K-12, P-08 (`IRuntimeNodeStore`).
+- **Çıktı:** `Runtime/WorkflowRuntime.cs` (boş gövde), `WorkflowEngineOptions.cs`, `Workers/BoundedWorkerPool.cs`, `Node/HeartbeatService.cs`, `DependencyInjection/ServiceCollectionExtensions.cs`
+- **Adımlar:**
+  1. `WorkflowEngineOptions`: `NodeId` (varsayılan `Environment.MachineName + ":" + Guid`), `Roles: NodeRoles` (flags: `Commands | Timers | Outbox | Sla`, varsayılan `All`), `DefaultExpressionEngine`, `AllowedExpressionEngines`, `Timers { BatchSize=50, PollInterval=1s, MaxPollInterval=30s, MissedThreshold=60s }`, `Outbox { BatchSize=50, PollInterval, DefaultRetry }`, `Workers { MaxConcurrency=8 }`, `Lease { Duration=2m, Heartbeat=30s }`, `AutoUpdateSchemeBeforeGetCommands=false`.
+  2. `BoundedWorkerPool`: `Channel<Func<CancellationToken,Task>>` bounded `MaxConcurrency`; `EnqueueAsync` (backpressure), N consumer task; hata loglanır, pool düşmez; `StopAsync` drenaj.
+  3. `HeartbeatService : BackgroundService`: `IRuntimeNodeStore.Heartbeat(nodeId, roles, now)` her `Lease.Heartbeat`; `FindExpiredLeases` → R-05.
+  4. `services.AddWorkflowEngine(Action<WorkflowEngineOptions>)` → runtime singleton, pool, hosted service'ler (role'e göre: `Timers` yoksa TimerWorker kaydedilmez vb.), `TimeProvider.System`. Zincir uzantıları: `.AddAction<T>()`, `.AddCondition<T>()`, `.AddRuleProvider<T>()`, `.AddExpressionEngine<T>()`, `.AddEventSink<T>()`.
+  5. **Node rol ayrımı MVP'ye alındı** (README karar #13).
+- **Kabul testi:** pool `MaxConcurrency=2` ile 10 iş, aynı anda ≤2 çalışır; `Roles=Commands` ile host'ta TimerWorker yok.
+
+### [ ] R-03 · TransitionExecutor (geçiş algoritması)
+- **Girdi:** R-02, K-11, K-14, K-13, R-11, R-04 (`TimerRegistrar`), O-01 (`StayWriter`), O-02 (event sink), O-04 (`SlaScheduler`), P-09 (`IUnitOfWork`).
+- **Çıktı:** `Runtime/Execution/TransitionExecutor.cs`, `TriggerMatch.cs`, `ExecuteResult.cs`
+- **Adımlar (dosyadaki 13 adımın kod karşılığı):**
+  1. `TriggerMatch` — `Command(name)`, `Timer(name)`, `Auto()`.
+  2. `ExecuteAsync(Guid processId, TriggerMatch trigger, string? identityId, IReadOnlyDictionary<string,(object value, bool persist)>? inputs, ct) : ExecuteResult`.
+  3. Yükle (R-02). Status kontrolü: `!AcceptsCommands()` → `ProcessNotAcceptingException`. `Running` ve `LockedUntil > now` → `ConcurrencyException`.
+  4. `IProcessStore.AcquireLeaseAsync(processId, expectedVersion, nodeId, until)` — `UPDATE … SET status=Running, locked_by, locked_until, version=version+1 WHERE process_id=@id AND version=@v` → 0 satır → `ConcurrencyException`.
+  5. `inputs` → `ParameterBag.Set` (persist→Persistence, değil→Temporary).
+  6. `TransitionSelector.SelectAsync` → `null` → `CommandRejected` event (sink), lease bırak (status eski haline), `ExecuteResult{WasExecuted=false}`.
+  7. **Transaction başlat** (`IUnitOfWork.BeginAsync`).
+  8. `StayWriter.CloseAsync(processId, now, exitedVia: t.Name, exitTrigger, identityId, calendar)` (süreleri hesaplar); `TimerRegistrar.DeleteForProcessAsync` (Transition|Sla|IdleTimeout); `ActivityExited` event (outbox sink aynı transaction).
+  9. `instance.ApplyTransition(t, now)`; `StayWriter.OpenAsync(…, enteredVia: t.Name)`; `ActivityEntered` + `TransitionExecuted` event.
+  10. `ActionRunner.RunImplementationAsync(target)` (R-11; exception → R-06; R-07 timeout guard sarmalar).
+  11. `TimerRegistrar.RegisterForActivityAsync(target)`; `SlaScheduler.ScheduleAsync(target)`; `IdleTimeout` varsa kaydı.
+  12. `IProcessStore.UpdateAsync(record with {…}, parametersSnapshot, expectedVersion)`; `IHistoryStore.AppendTransitionAsync`; `IndexedParameterWriter` (P-04). **Commit.**
+  13. Auto zincir: `GetOutgoing(target).Any(Auto)` → `TriggerMatch.Auto()` ile 6–12 tekrar (aynı çağrı içinde döngü; derinlik limiti `MaxAutoChainDepth=100` → aşılırsa hata).
+  14. `StatusResolver.AfterChain` → `Finalized`/`Idled`; `ProcessFinalized` event gerekiyorsa; `ReleaseLeaseAsync(status)`.
+  15. Herhangi bir adımda yakalanmamış exception → rollback (commit edilmemiş transaction), `StatusResolver.OnUnhandledError`, lease bırak, exception yukarı.
+  16. Her geçiş `workflow.transition.duration_ms`.
+- **Kabul testi (Scenarios, InMemory):** tam `InvoiceApproval` akışı; auto zincir 3 adım tek çağrıda; condition exception → Error + rollback (parametre değişmemiş); eşzamanlı iki ExecuteCommand → biri `ConcurrencyException`; final → Finalized.
+
+### [ ] R-05 · Lease expiry ve yetim kurtarma
+- **Girdi:** R-01, R-15, P-02.
+- **Çıktı:** `Runtime/Node/OrphanRecoveryService.cs`
+- **Adımlar:** Heartbeat döngüsünde `IProcessStore.FindExpiredLeasesAsync(now, limit)`; her biri için `StatusResolver.OnLeaseExpired` → `Error`/`Terminated`, lease temizle, `LeaseExpired` event. (v2: `IProcessRestorer` ile politika.)
+- **Kabul testi:** `LockedUntil` geçmiş `Running` kayıt → bir turda Error; event yayınlandı.
+
+### [ ] R-17 · Scheme obsolete ve instance göçü
+- **Girdi:** P-01, R-02, K-10.
+- **Çıktı:** `WorkflowRuntime.SetSchemeIsObsoleteAsync`, `UpdateSchemeIfObsoleteAsync`, `SchemeMigrator.cs`
+- **Adımlar:**
+  1. `SetSchemeIsObsoleteAsync(code)`: `ISchemeStore.SetObsoleteAsync(code)` (en güncel hariç tüm versiyonlar); cache invalidate `code → latest`.
+  2. `UpdateSchemeIfObsoleteAsync(processId, ignoreAutoSchemeUpdate=false)`: instance yükle; `IsSchemeObsolete` değilse `false`; `!ignore && !CurrentActivity.IsAutoSchemeUpdate` → `false`; yeni şema `GetLatestByCode`; **uyumluluk kontrolü**: mevcut activity adı yeni şemada var mı (yoksa `SchemeMigrationException`); `record with { SchemeId, SchemeVersion }` versiyonlu update; aktif timer'ları yeni şemaya göre yeniden kaydet (adı olmayanları sil). `true`.
+  3. `GetAvailableCommandsAsync` başında `AutoUpdateSchemeBeforeGetCommands` ise çağır.
+- **Kabul testi:** v1'de Review'de bekleyen instance, v2 kaydedilip v1 obsolete → `UpdateSchemeIfObsolete` → `SchemeVersion=2`; Review silinmiş v3 → exception.
+
+### [ ] R-18 · WorkflowRuntime fasadı ve sorgu metotları
+- **Girdi:** R-03, R-08, R-09, R-16, R-17, O-05.
+- **Çıktı:** `Runtime/WorkflowRuntime.cs` tamamı
+- **Adımlar:** `CreateInstanceAsync(CreateInstanceParams{SchemeCode, ProcessId, TenantId?, IdentityId?, Persistent/Temporary params})` → latest scheme, record `Initialized`, stay aç (`EnteredVia=Create`), initial activity implementation + auto zincir (R-03 ile `TriggerMatch.Auto()` yolundan), `ProcessCreated` event. `GetProcessStatusAsync`, `GetCurrentActivityNameAsync`, `GetCurrentStateNameAsync` (`IProcessStore.GetHeader` — hafif sorgu). Observability sorguları O-05'e delegasyon. `SetPersistentParameterAsync(processId, name, value)` versiyonlu.
+- **Kabul testi:** `samples/InvoiceApproval` uçtan uca; `Initialized` → ilk komut → `Idled`.

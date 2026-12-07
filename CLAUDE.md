@@ -1,0 +1,56 @@
+# AGENTS.md — Bu repoda çalışan agent'lar için giriş noktası
+
+Bu dosya, insan ya da yapay, bu repoda görev alan herkesin **ilk** okuduğu dosyadır. Burada yazmayan bir şeyi uydurma; dokümanlarda yoksa §5'teki soru protokolünü uygula.
+
+## 1. Okuma sırası (her oturumun başında)
+1. `README.md` §1 Durum, §2 Karar günlüğü, §8 Yapım planı (hangi dalgadayız, ilerleme sütunu).
+2. `PROJECT-STRUCTURE.md` tamamı (kurallar, teknoloji yığını, görev durumu takibi).
+3. `concepts/README.md` — durum işaretli görev dizini.
+4. Alacağın görevin kavram dosyası (`concepts/<kavram>.md`) — **tamamı**, yalnız Görevler bölümü değil; Tanım/Alanlar bölümleri görevin "neden"ini verir.
+5. Görevin **Girdi**'sinde geçen görevlerin kavram dosyaları — ürettikleri tipleri oradan öğren, koddan tahmin etme.
+
+## 2. Görev seçme ve sahiplenme
+- Yalnız **aktif dalgadan** veya önceki dalgaların bitmemiş görevlerinden seç. Sonraki dalgaya geçme.
+- Seçtiğin görevin Girdi'sindeki tüm görevler `[x]` olmalı. Değilse başka görev seç.
+- **Claim**: ilk işin, kavram dosyasındaki başlığı `[~] @<adın> <tarih>` yapıp commit'lemek. Bu commit sahiplik kilididir; `[~]` olan görevi başkası almaz.
+- Bir agent aynı anda tek görev alır. Kritik yoldaki görevler (README §8 "Kritik yol") öncelikli.
+
+## 3. Çalışma
+- Görevin **Çıktı**'sındaki dosya adlarını ve yolları aynen kullan. **Adımlar**'daki tip adları, imzalar, enum değerleri bağlayıcıdır; farklı bir ad daha iyi görünse bile değiştirme — değiştirmek gerekiyorsa §5.
+- `PROJECT-STRUCTURE.md` kuralları her satırda geçerli: `sealed record`, `TimeProvider`, `ct` son parametre, keyed DI, snake_case DB, `TreatWarningsAsErrors`.
+- Test: **Kabul testi** satırındaki her madde bir test metodu olur; adı `<Görev>_<ne>` (örn. `K11_AlwaysWinsOverExpression`). Kabul testinde yazmayan ama bariz olan kenar durumları da ekle.
+- Başka görevin dosyasına dokunma. İhtiyacın olan tip henüz yoksa görevin Girdi'si eksik demektir → §5.
+- Dalga 1'de `WorkDuration` (K-00) henüz yoksa geçici `string` kullanabilirsin; K-00 bitince değiştirilmesi için `// TODO(K-00)` bırak.
+
+## 4. Bitirme (aynı PR içinde, hepsi zorunlu)
+1. Kabul testleri + tüm test projeleri yeşil; `dotnet build -warnaserror` temiz.
+2. Kavram dosyasında başlık `[x] <tarih> #<PR>`; Çıktı/Adımlar gerçekte yaptığınla uyuşmuyorsa metni düzelt (doküman kodu yansıtır).
+3. `scripts/task-status.sh` çalıştır → `concepts/README.md` ve `README.md §8` ilerleme sayıları güncellenir. Script yoksa (Dalga 0 bitmemişse) elle güncelle.
+4. Tasarım kararı değiştiyse `README.md §2`'ye yeni satır (#numarası, karar, tarih).
+5. Dalga tamamlandıysa `README.md §1 Durum` satırını güncelle.
+6. PR açıklaması: görev kimliği, Kabul testlerinin listesi, varsa sapmalar.
+
+## 5. Soru / blokaj / çelişki protokolü
+- Dokümanlar arası çelişki, eksik tanım veya Adımlar'ın uygulanamaz olması durumunda: tahmin yürütüp devam **etme**.
+- Görev başlığını `[!] <sebep>` yap; `README.md §5 Açık sorular`a madde ekle: `- [Görev] soru — önerilen cevap — tarih`.
+- Küçük ve geri alınabilir bir boşluksa (örneğin bir default değer), önerdiğin cevabı uygula, §5'e "uygulandı, onay bekliyor" diye yaz ve görevi `[~]` olarak sürdür.
+- Geri alınması pahalı bir karar ise (tablo şeması, public API imzası, bağımlılık ekleme) `[!]`'de bekle.
+
+## 6. Yapma
+- Yeni NuGet bağımlılığı ekleme (Teknoloji yığını tablosunda yoksa → §5).
+- Public API'de dokümanda olmayan metot/alan ekleme.
+- Dalga sırasını atlama; "nasılsa lazım olacak" diye ileri görev yapma.
+- Doküman güncellemesini "sonra yaparım" diye ayrı PR'a bırakma.
+- `DateTimeOffset.UtcNow`, `Task.Result`, `async void`, `catch {}`.
+
+## 7. Dosya haritası
+| Dosya | Ne için |
+|---|---|
+| `AGENTS.md` | bu dosya |
+| `README.md` | durum, kararlar, MVP kapsamı, §8 yapım planı, §5 açık sorular |
+| `PROJECT-STRUCTURE.md` | solution ağacı, kurallar, teknoloji yığını, durum takibi |
+| `concepts/README.md` | görev dizini (durumlu) |
+| `concepts/*.md` | kavram + görevler |
+| `samples/InvoiceApproval/scheme.json` | kabul testlerinin ortak örnek şeması |
+| `scripts/task-status.sh` | durum özetini üretir (Dalga 0'da yazılır) |
+| `team-overview.html` | ekip özeti; geliştirme için kaynak değil |

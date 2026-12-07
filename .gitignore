@@ -1,0 +1,16 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.idea/
+*.swp
+TestResults/
+coverage*/
+*.nupkg
+*.snupkg
+artifacts/
+# OS
+.DS_Store
+Thumbs.db

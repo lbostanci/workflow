@@ -1,0 +1,37 @@
+# Kavramlar — Dizin
+
+Her kavram kendi dosyasında. Her dosya aynı şablonu izler:
+**Tanım → Referans ne yapıyor → Biz ne yapıyoruz → Alanlar → MVP durumu → İlişkili kavramlar → Görevler**
+
+Görevler bölümü, o kavramı başka bir yere bakmadan geliştirebilecek detaydadır: Girdi / Çıktı / Adımlar / Kabul testi.
+Durum işaretleri `[ ]` başlanmadı · `[~]` devam · `[x]` tamam · `[!]` bloke — kural: [../PROJECT-STRUCTURE.md §Görev durumu takibi](../PROJECT-STRUCTURE.md#görev-durumu-takibi-zorunlu). Bu sayfa `scripts/task-status.sh` ile yeniden üretilir.
+Ortak kurallar [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md)'de; yapım sırası ve paralellik [../README.md §8](../README.md#8-yapım-planı--sıra-ve-paralellik)'de.
+
+## Şema katmanı (tasarım zamanı)
+| Kavram | Dosya | Tek cümle | Görevler (durum) |
+|---|---|---|---|
+| Scheme | [scheme.md](scheme.md) | Sürecin JSON tanımı; versiyonlanır | [ ] K-04, [ ] K-09, [ ] K-10 |
+| Activity | [activity.md](activity.md) | Sürecin beklediği kararlı adım | [ ] K-01, [ ] R-06, [ ] R-07 |
+| Transition | [transition.md](transition.md) | İki activity arasındaki yönlü geçiş | [ ] K-02, [ ] K-11, [ ] K-13 |
+| Command | [command.md](command.md) | Dışarıdan tetiklenen adlandırılmış eylem | [ ] K-05, [ ] R-08, [ ] R-09 |
+| Parameter | [parameter.md](parameter.md) | Instance'a bağlı veri | [ ] K-06 |
+| Condition | [condition.md](condition.md) | Geçişin ateşlenip ateşlenmeyeceği | [ ] K-12, [ ] K-14 |
+| Actor / Rule | [actor-rule.md](actor-rule.md) | Geçişi kimin ateşleyebileceği | [ ] K-07, [ ] R-10 |
+| Action | [action.md](action.md) | Activity'ye girişte çalışan kod (inline / outbox) | [ ] R-11, [ ] R-12 |
+| Timer | [timer.md](timer.md) | Zamanla tetiklenen geçiş | [ ] K-00, [ ] K-08, [ ] K-15, [ ] R-04 |
+| Work Calendar | [work-calendar.md](work-calendar.md) | İş günü/saat tanımı | [ ] K-16, [ ] R-13 |
+| SLA | [sla.md](sla.md) | Adımda beklenen süre ve eşikleri | [ ] O-04 |
+| Expression | [expression.md](expression.md) | Pluggable ifade değerlendirme | [ ] X-01, [ ] X-02, [ ] R-14 |
+| Subprocess | [subprocess.md](subprocess.md) | Alt süreçler (MVP'de yalnız model) | [ ] SP-01 ([ ] SP-02 v2) |
+| Annotation / Localization | [annotation-localization.md](annotation-localization.md) | Metadata ve çeviri | [ ] K-17 ([ ] R-19 v2) |
+
+## Çalışma zamanı katmanı
+| Kavram | Dosya | Tek cümle | Görevler (durum) |
+|---|---|---|---|
+| Process Instance | [process-instance.md](process-instance.md) | Bir şemanın çalışan tek kopyası | [ ] R-02, [ ] R-15, [ ] R-16 |
+| Workflow Runtime | [workflow-runtime.md](workflow-runtime.md) | Motor; API ve geçiş algoritması | [ ] R-01, **[ ] R-03**, [ ] R-05, [ ] R-17, [ ] R-18 |
+| Persistence | [persistence.md](persistence.md) | Store arayüzleri ve tablolar | [ ] P-00, [ ] P-10, [ ] P-11 |
+| Observability | [observability.md](observability.md) | ActivityStay, event'ler, metrikler | [ ] O-01, [ ] O-02, [ ] O-03, [ ] O-05 |
+| Tenant | [tenant.md](tenant.md) | Çok kiracılılık alanı | [ ] T-01 ([ ] T-02 v2) |
+
+Scenarios görevleri (S-01…S-05) yalnız [../README.md §8](../README.md#8-yapım-planı--sıra-ve-paralellik)'de tanımlıdır.

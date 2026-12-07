@@ -1,0 +1,181 @@
+# Workflow Engine — Proje Durumu
+
+> Bu doküman projenin "tek doğru kaynağı"dır. Görev alan herkes (insan veya agent) önce [AGENTS.md](AGENTS.md)'yi, sonra bunu okur.
+> Kavram tanımları ve **görev listeleri** için: [concepts/README.md](concepts/README.md) (her kavram ayrı dosya, her dosyanın sonunda "Görevler")
+> Proje yapısı ve kodlama kuralları: [PROJECT-STRUCTURE.md](PROJECT-STRUCTURE.md)
+> Yapım sırası ve paralellik: bu dosya §8
+> Son güncelleme: 2026-11-03
+
+---
+
+## 1. Proje özeti
+
+Genel amaçlı, .NET'e gömülü (embedded library) bir iş akışı motoru. Referans alınan ürün:
+[Optimajet Workflow Engine .NET](https://docs.workflowengine.io/) — "aynısının daha iyisi" hedefleniyor.
+Referansın ücretli sunduğu çoklu-sunucu çalışması, gözlemlenebilirlik ve outbox deseni çekirdeğe alınıyor.
+
+**Durum:** Kavram modeli dondu, görev listeleri yazıldı. Kod yazılmadı. Sonraki adım: §8'deki Dalga 0'dan başla.
+
+---
+
+## 2. Karar günlüğü
+
+| # | Karar | Tarih |
+|---|-------|-------|
+| 1 | Platform: .NET (modern .NET), gömülü kütüphane, ayrı servis yok | 2026-10-22 |
+| 2 | Şema formatı: JSON (referans XML kullanıyor) | 2026-10-22 |
+| 3 | Hedef: genel amaçlı motor, domain'e özel değil | 2026-10-22 |
+| 4 | İsimlendirme: referansın terimleri aynen (Scheme, Activity, Transition, Command, ProcessInstance, Actor, Rule, Action, Timer...) | 2026-10-22 |
+| 5 | Expression değerlendirme: `IExpressionEvaluator` soyutlaması; NCalc ve DynamicExpresso ayrı paketler; şemada `engine` alanı; runtime'da izin listesi | 2026-10-22 |
+| 6 | Action / Rule / Expression referansları şemada **nesne** (`{ "name": ..., "parameter": {...} }`), string değil | 2026-10-22 |
+| 7 | Scheme'e artan `version` (int) eklenir; referansta sadece GUID + `isObsolete` var | 2026-10-22 |
+| 8 | `TenantId` her kayıtta nullable sütun olarak ilk günden; filtreleme davranışı MVP dışı | 2026-10-22 |
+| 9 | Outbox action MVP'de | 2026-10-22 |
+| 10 | Süre hesabı takvim-duyarlı: `DurationMs` (duvar saati) + `WorkingDurationMs` (iş takvimi) birlikte tutulur | 2026-10-22 |
+| 11 | SLA tanımı ve eşik timer'ları MVP'de → **Work Calendar da MVP'de** (bağımlılık) | 2026-10-22 |
+| 12 | Transition'da en az bir condition yoksa validator **hata** verir (referans sessizce ateşlemiyor) | 2026-10-22 |
+| 13 | Node rol ayrımı (`NodeRoles: Commands | Timers | Outbox | Sla`) MVP'ye alındı; motor ayrı worker host olarak ölçeklenebilir | 2026-11-03 |
+| 14 | Görev kimlikleri: `K` Core, `P` Persistence, `R` Runtime, `O` Observability, `X` Expressions, `T` Tenant, `SP` Subprocess, `S` Scenarios | 2026-11-03 |
+| 15 | Persistence transaction'ı **ambient** `IUnitOfWork` (`AsyncLocal`) ile; store'lar parametre almaz | 2026-11-03 |
+| 16 | Fork içeren şema MVP'de validator hatası (`SCH090`); sessiz yok sayma yok | 2026-11-03 |
+| 17 | Platform **.NET 10 LTS**, C# 14 | 2026-11-03 |
+| 18 | ORM **EF Core 10** (Npgsql provider, EF migrations). Dapper kullanılmaz. `SKIP LOCKED` / `RETURNING` / `ON CONFLICT` gibi sorgular EF üzerinden ham SQL (`SqlQuery<T>`, `ExecuteSqlAsync`) | 2026-11-03 |
+
+---
+
+## 3. MVP kapsamı (dondurulmuş)
+
+### 3.1 Model
+- Scheme (JSON, `code`, `schemeId`, `version`, `isObsolete`, `definitionHash`)
+- Activity: `name`, `state`, `isInitial`, `isFinal`, `isForSetState`, `isAutoSchemeUpdate`, `implementation[]`, `exceptionsHandlers[]`, `executionTimeout`, `idleTimeout`, `sla`, `annotations`
+- Transition: `from`, `to`, `classifier`, `trigger`, `conditions[]` (+And/Or), `restrictions[]` (+And/Or), `annotations`
+- Command: `name`, `inputParameters[]`
+- Parameter: `name`, `type`, `purpose` (Temporary / Persistence / System), `isIndexed`
+- Condition: Always / Action / Expression / Otherwise
+- Actor + Rule (`IRuleProvider.Check`, `GetIdentities`)
+- Action: inline (`IWorkflowAction`, DI'dan çözülür) + **outbox** (aynı transaction'da kuyruğa yazılır, worker çalıştırır)
+- Timer: Interval / Time / Date / DateAndTime / Expression; `w` prefix'li takvim-duyarlı birimler
+- Work Calendar: haftalık çalışma günleri/saatleri + tatiller + saat dilimi; MVP'de tek `default`
+- SLA (activity üzerinde): `expected`, `warnAt[]`, `breachAt`, `calendar`
+- Annotation
+- Modelde alan var, davranış yok: Subprocess (`rootProcessId`, `parentProcessId`, `nestingLevel`, fork alanları), Localization, PreExecution, Impersonation, `DisablePersist*`
+
+### 3.2 Runtime
+- Stateless: her komut yükle → yürüt → kaydet; bellekte yalnız şema cache'i
+- `ProcessInstance.Version` ile optimistic concurrency
+- `LockedBy` / `LockedUntil` lease (yetim `Running` tespiti için)
+- Status: Initialized / Running / Idled / Finalized / Terminated / Error (referansla aynı)
+- Timer worker: `SELECT ... FOR UPDATE SKIP LOCKED` ile claim; koordinatörsüz çoklu node
+- Bounded worker pool (`Channel<T>`) — timer ve auto-transition zincirleri
+- Action'lar `async` + `CancellationToken` zorunlu
+- API: `CreateInstanceAsync`, `GetAvailableCommandsAsync`, `ExecuteCommandAsync`, `SetStateAsync`, `SetActivityWith/WithoutExecutionAsync`, `ResumeAsync`, `GetProcessStatusAsync`, `GetCurrentActivityNameAsync`, `GetCurrentStateNameAsync`, `SetSchemeIsObsoleteAsync`, `UpdateSchemeIfObsoleteAsync`
+- Geçiş algoritması: bkz. [concepts/workflow-runtime.md](concepts/workflow-runtime.md)
+
+### 3.3 Gözlemlenebilirlik
+- `ActivityStay` tablosu: her activity ziyareti bir satır (`enteredAt`, `exitedAt`, `durationMs`, `workingDurationMs`, `enteredVia`, `exitedVia`, `exitTrigger`, `identityId`, `visitNo`, `slaDeadlineAt`, `tenantId`)
+- `ProcessInstance.CurrentActivityEnteredAt`
+- `IWorkflowEventSink` event'leri: ProcessCreated, ActivityEntered, ActivityExited, TransitionExecuted, CommandRejected, ProcessFinalized/Errored/Terminated, TimerScheduled/Fired/Missed, SlaWarning/Breached/Recovered, OutboxItemFailed, LeaseExpired
+- Sink'ler: Outbox (aynı transaction, process-başına `sequence` ile sıralı), In-process, OpenTelemetry
+- Metrikler: `workflow.activity.dwell_seconds`, `workflow.activity.active_count`, `workflow.sla.breach_total`, `workflow.sla.warning_total`, `workflow.transition.duration_ms`, `workflow.timer.lag_seconds`, `workflow.outbox.pending`, `workflow.outbox.failed`
+- Sorgu API: `GetActivityStaysAsync`, `QueryStaysAsync`, `GetOverdueProcessesAsync`, `GetSlaStatusAsync`
+- SLA eşikleri timer tablosunu kullanır; durumu değiştirmez, yalnız event üretir (IdleTimeout'tan farkı bu)
+
+### 3.4 Persistence
+- Arayüzler: `ISchemeStore`, `IProcessStore`, `ITimerStore`, `IHistoryStore`, `IOutboxStore`, `ICalendarStore`
+- Sağlayıcılar: PostgreSQL (ilk), InMemory (test)
+- Bir geçiş = tek transaction (instance + parametre + history + stay + timer + outbox)
+- Parametreler tek `jsonb` sütunu; `isIndexed` olanlar ayrı tabloda
+- `WorkflowRuntime` tablosu: node id, heartbeat, kabul ettiği iş türleri (komut / timer)
+- History ve ActivityStay append-only; retention/arşiv `ArchiveStaysOlderThanAsync`
+
+### 3.5 Katmanlar
+```
+Core          → model, parser/validator, executor, condition seçimi (saf, I/O yok)
+Persistence   → store arayüzleri + Postgres + InMemory
+Runtime       → instance yaşam döngüsü, komut/timer/SLA yürütme, worker pool, outbox worker
+Extensibility → IWorkflowAction, IRuleProvider, IExpressionEvaluator, IWorkflowEventSink
+Expressions   → .NCalc, .DynamicExpresso (ayrı paketler)
+Host/API      → HTTP API, designer (MVP dışı)
+```
+
+---
+
+## 4. Sonraki sürümler
+
+- **v2:** node rol ayrımı (sadece komut / sadece timer), yetim recovery politikaları, Subprocess davranışı, Localization, PreExecution (simülasyon), çoklu takvim
+- **v3:** history/stay partitioning, bulk API, HTTP API, Designer
+
+---
+
+## 5. Açık sorular
+Format: `- [Görev] soru — önerilen cevap — tarih — durum (bekliyor | uygulandı, onay bekliyor | kapatıldı #karar)`. Protokol: `AGENTS.md §5`.
+
+- (yok)
+
+---
+
+## 6. Sonraki adım
+§8 Dalga 0: solution iskeleti + K-00 + K-01/K-02/K-05/K-06/K-07/K-08 (hepsi paralel yapılabilir).
+
+---
+
+## 7. Dosyalar
+- `AGENTS.md` — görev alan herkesin giriş noktası: okuma sırası, görev seçme/sahiplenme, bitirme, soru protokolü
+- `README.md` — bu dosya
+- `samples/InvoiceApproval/scheme.json` + `README.md` — kabul testlerinin ortak örnek şeması ve kapsadığı özellikler
+- `PROJECT-STRUCTURE.md` — solution yapısı, teknik kurallar, görev şablonu, isimlendirme
+- `concepts/README.md` — kavram dizini; her kavram kendi dosyasında, sonunda **Görevler** bölümü:
+  - `concepts/scheme.md`, `activity.md`, `transition.md`, `command.md`, `parameter.md`, `condition.md`, `actor-rule.md`, `action.md`, `timer.md`, `work-calendar.md`, `sla.md`, `process-instance.md`, `workflow-runtime.md`, `persistence.md`, `observability.md`, `expression.md`, `tenant.md`, `subprocess.md`, `annotation-localization.md`
+- `team-overview.html` — ekip için paylaşılabilir özet sayfa (bu dokümanlara yönlendirir)
+
+---
+
+## 8. Yapım planı — sıra ve paralellik
+
+Kural: bir görev, **Girdi** satırındaki görevler bitmeden başlamaz. İlerleme sütunu ve görev işaretleri `PROJECT-STRUCTURE.md §Görev durumu takibi` kuralına göre her PR'da güncellenir; güncel tablo için `scripts/task-status.sh`. Aynı dalgadaki görevler birbirinden bağımsızdır, paralel yapılır. Görevin tam tanımı ilgili kavram dosyasının "Görevler" bölümünde; burada yalnız sıra var.
+
+| Dalga | Görevler (paralel) | Dosya | Çıktı / kilometre taşı | İlerleme |
+|---|---|---|---|---|
+| **0 — iskelet** | W0-01 Solution · W0-02 CI · W0-03 task-status.sh (tanımlar aşağıda) | — | `dotnet build` yeşil | 0/3 |
+| **1 — temel tipler** | K-00 WorkDuration · K-01 Activity · K-02 Transition · K-05 Command · K-06 Parameter+ParameterBag · K-07 Actor · K-08 Timer · O-03 Meter | timer, activity, transition, command, parameter, actor-rule, observability | Tüm model record'ları; hepsi bağımsız, 8 kişi paralel çalışabilir | 0/8 |
+| **2 — şema** | K-04 SchemeDefinition · K-16 WorkCalendar · K-17 Annotation/Localization | scheme, work-calendar, annotation-localization | K-04 yalnız dalga 1'e bağlı; K-16 yalnız K-00'a | 0/3 |
+| **3 — parse & arayüzler** | K-09 JSON parser · K-12 Extensibility arayüzleri · P-00 Persistence.Abstractions · SP-01 Subprocess alanları | scheme, condition, persistence, subprocess | `samples/InvoiceApproval/scheme.json` parse edilir; tüm arayüzler derlenir | 0/4 |
+| **4 — çekirdek yürütme** | K-10 Validator · K-13 RestrictionEvaluator · K-14 ConditionPipeline · K-15 TimerDueCalculator · P-10 InMemory · X-01 NCalc · X-02 DynamicExpresso · **P-11 PostgreSQL (başlar, dalga 6'ya kadar sürer)** | scheme, transition, condition, timer, persistence, expression | Core birim testleri tamam; InMemory sözleşme testleri yeşil | 0/8 |
+| **5 — selector & runtime iskeleti** | K-11 TransitionSelector · R-01 Runtime iskeleti/pool/heartbeat · R-02 ProcessInstance · R-10 Rule provider'lar · R-13 CalendarResolver · R-14 Evaluator resolver · O-02 Event sink'ler · T-01 TenantId taşıma | transition, workflow-runtime, process-instance, actor-rule, work-calendar, expression, observability, tenant | Henüz geçiş yok; her parça ayrı test edilir | 0/8 |
+| **6 — geçiş motoru** | **R-03 TransitionExecutor** (kritik yol) + ona bağlı olarak aynı dalgada yazılan: R-11 ActionRunner · O-01 StayWriter · R-15 StatusResolver | workflow-runtime, action, observability, process-instance | **İlk uçtan uca geçiş:** `CreateInstance` → `ExecuteCommand` → `Idled`; auto zincir çalışır | 0/4 |
+| **7 — komut yüzeyi & arka plan** | R-08 GetAvailableCommands · R-09 ExecuteCommand · R-04 TimerWorker · R-12 OutboxWorker · R-06 ExceptionHandler · O-04 SlaScheduler | command, timer, action, activity, sla | Timer ateşler, outbox action çalışır, SLA event üretir | 0/6 |
+| **8 — tamamlayıcılar** | R-05 Lease expiry · R-07 Timeout'lar · R-16 SetState/Resume · R-17 Scheme göçü · O-05 Sorgu API · R-18 Runtime fasadı | workflow-runtime, activity, process-instance, observability | API yüzeyi tamam | 0/6 |
+| **9 — doğrulama** | S-01 Scenarios test altyapısı (JSON şema + komut dizisi → beklenen state, data-driven) · S-02 `InvoiceApproval` tam senaryo seti · S-03 Postgres entegrasyon (Testcontainers) · S-04 2-node simülasyon (aynı DB, iki runtime, timer/outbox çift çalışmıyor) · S-05 yük testi (10k instance, timer lag) · `samples/InvoiceApproval` host | — | **MVP tamam** | 0/5 |
+
+### Kritik yol
+K-00 → K-01/K-02 → K-04 → K-09/K-12 → P-00 → P-10 → K-11 → R-02 → **R-03** → R-09 → R-04 → S-02. Bu zincirdeki gecikme MVP'yi geciktirir; diğer her şey bunun etrafına paralel yerleşir.
+
+### Paralellik özeti
+- Dalga 1: 8 bağımsız görev.
+- Dalga 4: 7 bağımsız görev + Postgres uzun süreli.
+- Dalga 5: 8 bağımsız görev.
+- R-03 tek kişilik; dalga 6'da diğer üçü ona yardımcı parçaları hazırlar.
+- Postgres (P-11) dalga 4'te başlar, sözleşme testleri InMemory ile aynı olduğu için Runtime geliştirmesi InMemory üzerinde ilerler; Postgres dalga 9'dan önce yetişmesi yeterli.
+
+### Dalga 0 — görev tanımı (başka dosyası yok)
+**[ ] W0-01 · Solution iskeleti**
+- **Girdi:** yok.
+- **Çıktı:** `WorkflowEngine.sln`, `PROJECT-STRUCTURE.md`'deki her proje için `.csproj` (boş, derlenir), `Directory.Build.props` (net10.0, LangVersion 14, Nullable, ImplicitUsings, TreatWarningsAsErrors, `<IsPackable>` yalnız `src/`), `Directory.Packages.props` (Central Package Management; Teknoloji yığını tablosundaki paketler sürümleriyle), `.editorconfig`, `.gitignore`, `global.json`.
+- **Adımlar:** proje referansları Katman bağımlılıkları şemasına göre (Core hiçbir şeye referans vermez; test projeleri ilgili src'ye); `tests/` xUnit + FluentAssertions + NSubstitute; `tests/WorkflowEngine.PostgreSql.Tests` Testcontainers.PostgreSql; `samples/InvoiceApproval` console host `Microsoft.Extensions.Hosting`.
+- **Kabul testi:** `dotnet build -warnaserror` ve `dotnet test` (0 test) yeşil; her projede bir `AssemblyMarker` sınıfı.
+
+**[ ] W0-02 · CI**
+- **Çıktı:** `.github/workflows/ci.yml` — build, test, Postgres servis container'ı (Testcontainers Docker gerektirir), `scripts/task-status.sh --check`.
+- **Kabul testi:** PR'da workflow yeşil.
+
+**[ ] W0-03 · scripts/task-status.sh**
+- **Çıktı:** `scripts/task-status.sh` (bash + awk/grep; harici bağımlılık yok).
+- **Adımlar:** `concepts/*.md` ve `README.md`'deki `### [x|~| |!] <ID>` başlıklarını tara; ID → dalga eşlemesi için `README.md §8` tablosundaki ID listesini oku; `concepts/README.md` Görevler sütununu ve `README.md §8` İlerleme sütununu yeniden yaz; `--check` modunda dosyaları değiştirmeden fark varsa çıkış kodu 1; `--summary` konsola dalga bazlı tablo.
+- **Kabul testi:** bir başlığı `[x]` yapıp çalıştır → iki tabloda da yansır; `--check` temiz repoda 0, kirli repoda 1.
+
+### Dalga 9 — Scenarios görev tanımları (başka dosyası yok)
+- **[ ] S-01** `tests/WorkflowEngine.Scenarios/ScenarioRunner.cs`: `scenario.json` = `{ scheme: "path", steps: [ { create: {params} } | { command: "Approve", identity: "u1", params: {} } | { advanceTime: "2 wdays" } | { runTimers: true } | { runOutbox: true } | { expect: { activity, state, status, parameters: {}, events: [types], stays: [{activity, visitNo, closed}] } } ] }`. `FakeTimeProvider`, InMemory store, `InProcessEventSink`. xUnit `Theory` ile `Scenarios/**/*.json` otomatik keşif.
+- **[ ] S-02** `InvoiceApproval` için en az 12 senaryo: mutlu yol, otherwise dalı, yetkisiz komut, timer kaçışı, SLA uyarı+breach+recover, condition exception → Error, SetState ile kurtarma, outbox retry → failed, scheme göçü, eşzamanlı komut, Resume, PreventExecution.
+- **[ ] S-03** Aynı senaryolar `PostgreSqlFixture` ile (Testcontainers); yalnız store değişir.
+- **[ ] S-04** İki `WorkflowRuntime` aynı Postgres'e; 200 timer; toplam ateşlenme = 200; outbox item'lar bir kez.
+- **[ ] S-05** 10k instance oluştur, 10k timer due; `timer.lag_seconds` p95 < 5 s (`BatchSize=200`, 4 node simülasyonu); rapor README'ye.

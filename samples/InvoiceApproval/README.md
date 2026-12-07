@@ -1,0 +1,45 @@
+# InvoiceApproval — ortak örnek şema
+
+Kabul testlerinin çoğu bu şemayı kullanır (K-09, K-10, R-09, R-03, S-02 …). Değiştirmek bir görevin parçası değilse değiştirme; değişiklik gerekirse `README.md §5`'e yaz.
+
+## Akış
+```
+Draft ──Submit[Owner]──► Review ──Approve[Manager, Amount≤10000]──► Approved (final)
+                           │  ──Approve[Manager, Otherwise]──► DirectorReview ──Approve[Director]──► Approved
+                           │  ──Reject[Manager]──► Rejected (final)      └──Reject[Director]──► Rejected
+                           │  ──Revise[Manager] (Reverse)──► Draft       └──Timer DirectorDeadline──► Escalated
+                           └──Timer ReviewDeadline (5 wdays)──► Escalated ──Auto[Priority='High']──► Review
+```
+
+## Şemanın kapsadığı özellikler (ne test ediyor)
+| Özellik | Nerede |
+|---|---|
+| Always / Expression / Otherwise condition | Review'den çıkan Approve transition'ları |
+| Allow restriction, 3 farklı rule | Owner (parametre=identity), Manager, Director (rol) |
+| Direct / Reverse classifier | Submit (Direct), Revise (Reverse) → `PreviousActivityForReverse` |
+| Command input parametresi, required | Reject → Comment zorunlu, persistent |
+| Interval timer, takvim-duyarlı | ReviewDeadline `5 wdays` |
+| Expression timer | DirectorDeadline, Priority'ye göre 24/72 saat |
+| Auto transition + condition | Escalated → Review yalnız High priority |
+| Auto geçmezse Idled | Escalated'da Normal priority bekler |
+| Outbox action | NotifyReviewer, PostToErp |
+| Inline action | MarkEscalated |
+| Exception handler Retry | Review |
+| SLA yüzde eşikleri | Review 50%/80%, DirectorReview 80% |
+| Aynı state birden çok activity | "Under Review" → Review ve DirectorReview |
+| isForSetState | Draft, Review, Escalated |
+| isAutoSchemeUpdate | Draft, Review |
+| Final activity'de action | Approved → PostToErp |
+| Indexed parameter | Amount, OwnerId |
+| Localization, Annotation, Designer bloğu | parse/ignore testi |
+
+## Testlerde kullanılacak kimlikler
+- `u-owner` — OwnerId parametresi bu olur; yalnız Submit yapabilir.
+- `u-manager` — rol `manager`.
+- `u-director` — rol `director`.
+- `u-nobody` — rolü yok; her komut reddedilir.
+
+`IIdentityRoleResolver` test implementasyonu (`tests/.../FakeRoleResolver.cs`) bu dört kimliği sabit döner.
+
+## Eşlik eden action'lar (`samples/InvoiceApproval/Actions/`)
+`NotifyReviewer`, `PostToErp`, `MarkEscalated` — test projelerinde çağrıları kaydeden sahte implementasyonlar; `samples` host'ta konsola yazan gerçek implementasyonlar.

@@ -1,0 +1,98 @@
+# Scheme (Şema)
+
+## Tanım
+Bir sürecin tamamının bildirimsel tanımı: activity'ler, transition'lar, command'lar, parametreler, actor'lar, timer'lar, takvim ve SLA referansları. Bir şemadan sınırsız sayıda [Process Instance](process-instance.md) üretilir.
+
+## Referans ne yapıyor
+- XML `<Process>` kökü.
+- `SchemeCode` mantıksal ad; her kaydediş ayrı `SchemeId` (GUID) + `IsObsolete` bayrağı. Artan versiyon numarası yok.
+- Çalışan instance'lar başladıkları şema kaydına bağlı kalır; `SetSchemeIsObsolete` + `UpdateSchemeIfObsolete` ile göç.
+- Scheme inlining (başka şemayı fragment olarak gömmek) build adımında yapılır.
+
+## Biz ne yapıyoruz
+- JSON kök nesnesi.
+- `version` (artan int) eklenir — sıralama, debug, "hangi versiyonda koştu" raporu için.
+- `definitionHash`: içerik değişmeden tekrar kaydedilirse yeni versiyon üretilmez.
+- Designer koordinatları `designer` bloğunda; motor bu bloğu okumaz.
+- Validator kaydetme anında çalışır (bkz. aşağıdaki kurallar).
+
+## Alanlar
+```json
+{
+  "code": "InvoiceApproval",
+  "schemeId": "guid",
+  "version": 3,
+  "isObsolete": false,
+  "definitionHash": "sha256",
+  "tenantId": null,
+  "defaultCalendar": "default",
+  "activities": [],
+  "transitions": [],
+  "commands": [],
+  "parameters": [],
+  "actors": [],
+  "timers": [],
+  "localization": {},
+  "designer": {}
+}
+```
+
+## Validator kuralları (kayıt anında hata)
+- Tam bir `isInitial` activity.
+- Activity adları benzersiz, transition adları benzersiz.
+- Her transition en az bir condition içerir (karar #12).
+- Transition `from`/`to` mevcut activity'lere işaret eder.
+- Command trigger'ı mevcut bir command'a işaret eder.
+- `isForSetState` aynı `state` değeri için en fazla bir activity'de.
+- Expression'lar seçili `engine`'in `Validate` çağrısından geçer; engine izin listesinde olmalı.
+- SLA / timer'da referans verilen takvim mevcut.
+
+## MVP durumu
+Tam kapsamda. Inlining (şablon gömme) MVP dışı.
+
+## İlişkili
+[Activity](activity.md) · [Transition](transition.md) · [Process Instance](process-instance.md) · [Persistence](persistence.md) · [Tenant](tenant.md)
+
+---
+
+## Görevler
+
+Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). Bu görevler **K-01 ile K-03'ten sonra** yapılır (Activity/Transition modelleri hazır olmalı).
+
+### [ ] K-04 · SchemeDefinition modeli
+- **Girdi:** `ActivityDefinition`, `TransitionDefinition`, `CommandDefinition`, `ParameterDefinition`, `ActorDefinition`, `TimerDefinition` record'ları (K-01…K-03, K-05…K-08).
+- **Çıktı:** `Core/Model/SchemeDefinition.cs`
+- **Adımlar:**
+  1. `sealed record SchemeDefinition` — alanlar: `Code`, `SchemeId`, `Version`, `IsObsolete`, `DefinitionHash`, `TenantId?`, `DefaultCalendar`, `Activities`, `Transitions`, `Commands`, `Parameters`, `Actors`, `Timers`, `Localization`, `Designer (JsonElement?)`.
+  2. Yardımcılar: `InitialActivity`, `FindActivity(name)` (yoksa `ActivityNotFoundException`), `FindTransition(name)`, `GetOutgoing(activityName)`, `FindCommand(name)`, `FindActor(name)`, `FindTimer(name)`.
+  3. Koleksiyonlar `ImmutableArray<T>`; isimle erişim için `FrozenDictionary` lazy.
+- **Kabul testi:** `FindActivity` yok → exception; `GetOutgoing` sıra şema sırasıyla aynı.
+
+### [ ] K-09 · JSON parser
+- **Girdi:** K-04.
+- **Çıktı:** `Core/Parsing/SchemeJsonParser.cs`, `SchemeJsonOptions`.
+- **Adımlar:**
+  1. `System.Text.Json` ayarları: camelCase, string enum, `Disallow` bilinmeyen alan, `WorkDuration` için `JsonConverter`.
+  2. `Parse(string json) : SchemeDefinition`; `Serialize(SchemeDefinition)` round-trip.
+  3. `DefinitionHash`: `designer` ve `schemeId/version/isObsolete` dışındaki içeriğin kanonik JSON'ının SHA-256'sı.
+- **Kabul testi:** `samples/InvoiceApproval/scheme.json` parse → serialize → parse eşit; bilinmeyen alan → `JsonException`; hash designer değişiminde değişmez.
+
+### [ ] K-10 · SchemeValidator
+- **Girdi:** K-04, K-09, `IExpressionEvaluator` arayüzü (K-12).
+- **Çıktı:** `Core/Parsing/SchemeValidator.cs`, `SchemeValidationException` (hata listesi taşır).
+- **Adımlar — kurallar, her biri ayrı `ValidationError(code, path, message)`:**
+  - `SCH001` tam bir `isInitial`
+  - `SCH002` activity adları benzersiz; `SCH003` transition adları benzersiz
+  - `SCH004` transition `from`/`to` mevcut
+  - `SCH005` transition en az bir condition
+  - `SCH006` command trigger mevcut command'a işaret eder; `SCH007` timer trigger mevcut timer'a
+  - `SCH008` restriction `actor` mevcut; `SCH009` actor `rule.name` boş değil
+  - `SCH010` `isForSetState` aynı `state` için ≤ 1
+  - `SCH011` `Otherwise` condition aynı trigger grubunda ≤ 1; `SCH012` `Always` + başka condition birlikte uyarı
+  - `SCH013` expression `engine` izin listesinde; `SCH014` evaluator `Validate` geçer
+  - `SCH015` `sla.calendar`, `timer.calendar`, `defaultCalendar` → `ICalendarStore`'da var (bu kontrol runtime tarafında `ISchemeStore.Save` öncesi çağrılır; validator'a `Func<string,bool> calendarExists` verilir)
+  - `SCH016` command `inputParameters` adları `parameters` içinde tanımlı
+  - `SCH017` `exceptionsHandlers.target` mevcut activity (SetActivity) / mevcut state (SetState)
+- **Kabul testi:** her kural için bir pozitif bir negatif şema (`tests/Core.Tests/Validation/*.json`).
+
+### [ ] P-01 · ISchemeStore (bkz. [persistence.md](persistence.md#görevler))

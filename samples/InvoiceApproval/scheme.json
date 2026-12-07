@@ -1,0 +1,124 @@
+{
+  "code": "InvoiceApproval",
+  "version": 1,
+  "defaultCalendar": "default",
+  "tenantId": null,
+
+  "parameters": [
+    { "name": "Amount",   "type": "number",  "clrType": "System.Decimal", "purpose": "Persistence", "isIndexed": true },
+    { "name": "Currency", "type": "string",  "purpose": "Persistence" },
+    { "name": "OwnerId",  "type": "string",  "purpose": "Persistence", "isIndexed": true },
+    { "name": "Comment",  "type": "string",  "purpose": "Persistence" },
+    { "name": "Priority", "type": "string",  "purpose": "Persistence", "defaultValue": "Normal" }
+  ],
+
+  "actors": [
+    { "name": "Manager",  "rule": { "name": "IsInRole", "parameter": { "role": "manager" } } },
+    { "name": "Director", "rule": { "name": "IsInRole", "parameter": { "role": "director" } } },
+    { "name": "Owner",    "rule": { "name": "IsParameterEqualsIdentity", "parameter": { "parameter": "OwnerId" } } }
+  ],
+
+  "commands": [
+    { "name": "Submit",  "inputParameters": [] },
+    { "name": "Approve", "inputParameters": [ { "name": "Comment", "isRequired": false, "isPersistent": true } ] },
+    { "name": "Reject",  "inputParameters": [ { "name": "Comment", "isRequired": true,  "isPersistent": true } ] },
+    { "name": "Revise",  "inputParameters": [] }
+  ],
+
+  "timers": [
+    { "name": "ReviewDeadline", "type": "Interval", "value": "5 wdays", "calendar": "default" },
+    { "name": "DirectorDeadline", "type": "Expression", "engine": "ncalc",
+      "expression": "Now() + Hours(if(Priority = 'High', 24, 72))" }
+  ],
+
+  "activities": [
+    { "name": "Draft", "state": "Draft", "isInitial": true, "isForSetState": true, "isAutoSchemeUpdate": true },
+
+    { "name": "Review", "state": "Under Review", "isForSetState": true, "isAutoSchemeUpdate": true,
+      "implementation": [
+        { "order": 0, "mode": "outbox",
+          "action": { "name": "NotifyReviewer", "parameter": { "channel": "email", "template": "invoice-review" } } }
+      ],
+      "exceptionsHandlers": [
+        { "order": 1, "exceptions": ["*"], "type": "Retry", "retryCount": 3 }
+      ],
+      "sla": { "expected": "2 wdays", "warnAt": ["50%", "80%"], "breachAt": "100%", "calendar": "default" },
+      "annotations": { "owner": "finance", "formId": "inv-review" } },
+
+    { "name": "DirectorReview", "state": "Under Review",
+      "implementation": [
+        { "order": 0, "mode": "outbox",
+          "action": { "name": "NotifyReviewer", "parameter": { "channel": "email", "template": "invoice-director" } } }
+      ],
+      "sla": { "expected": "3 wdays", "warnAt": ["80%"], "breachAt": "100%" } },
+
+    { "name": "Escalated", "state": "Escalated", "isForSetState": true,
+      "implementation": [
+        { "order": 0, "mode": "inline", "action": { "name": "MarkEscalated" } }
+      ] },
+
+    { "name": "Rejected", "state": "Rejected", "isFinal": true },
+    { "name": "Approved", "state": "Approved", "isFinal": true,
+      "implementation": [
+        { "order": 0, "mode": "outbox", "action": { "name": "PostToErp", "parameter": { "system": "erp" } } }
+      ] }
+  ],
+
+  "transitions": [
+    { "name": "Draft_Submit", "from": "Draft", "to": "Review", "classifier": "Direct",
+      "trigger": { "type": "Command", "command": "Submit" },
+      "restrictions": [ { "type": "Allow", "actor": "Owner" } ],
+      "conditions": [ { "type": "Always" } ] },
+
+    { "name": "Review_Approve_Small", "from": "Review", "to": "Approved", "classifier": "Direct",
+      "trigger": { "type": "Command", "command": "Approve" },
+      "restrictions": [ { "type": "Allow", "actor": "Manager" } ],
+      "conditions": [ { "type": "Expression", "engine": "ncalc", "expression": "Amount <= 10000" } ] },
+
+    { "name": "Review_Approve_Large", "from": "Review", "to": "DirectorReview", "classifier": "Direct",
+      "trigger": { "type": "Command", "command": "Approve" },
+      "restrictions": [ { "type": "Allow", "actor": "Manager" } ],
+      "conditions": [ { "type": "Otherwise" } ] },
+
+    { "name": "Review_Reject", "from": "Review", "to": "Rejected", "classifier": "Direct",
+      "trigger": { "type": "Command", "command": "Reject" },
+      "restrictions": [ { "type": "Allow", "actor": "Manager" } ],
+      "conditions": [ { "type": "Always" } ] },
+
+    { "name": "Review_Revise", "from": "Review", "to": "Draft", "classifier": "Reverse",
+      "trigger": { "type": "Command", "command": "Revise" },
+      "restrictions": [ { "type": "Allow", "actor": "Manager" } ],
+      "conditions": [ { "type": "Always" } ] },
+
+    { "name": "Review_Timeout", "from": "Review", "to": "Escalated",
+      "trigger": { "type": "Timer", "timer": "ReviewDeadline" },
+      "conditions": [ { "type": "Always" } ] },
+
+    { "name": "Director_Approve", "from": "DirectorReview", "to": "Approved", "classifier": "Direct",
+      "trigger": { "type": "Command", "command": "Approve" },
+      "restrictions": [ { "type": "Allow", "actor": "Director" } ],
+      "conditions": [ { "type": "Always" } ] },
+
+    { "name": "Director_Reject", "from": "DirectorReview", "to": "Rejected", "classifier": "Direct",
+      "trigger": { "type": "Command", "command": "Reject" },
+      "restrictions": [ { "type": "Allow", "actor": "Director" } ],
+      "conditions": [ { "type": "Always" } ] },
+
+    { "name": "Director_Timeout", "from": "DirectorReview", "to": "Escalated",
+      "trigger": { "type": "Timer", "timer": "DirectorDeadline" },
+      "conditions": [ { "type": "Always" } ] },
+
+    { "name": "Escalated_Auto_Back", "from": "Escalated", "to": "Review",
+      "trigger": { "type": "Auto" },
+      "conditions": [ { "type": "Expression", "engine": "ncalc", "expression": "Priority = 'High'" } ] }
+  ],
+
+  "localization": {
+    "states":   { "Under Review": { "tr": "İncelemede" }, "Approved": { "tr": "Onaylandı" }, "Rejected": { "tr": "Reddedildi" } },
+    "commands": { "Approve": { "tr": "Onayla" }, "Reject": { "tr": "Reddet" }, "Submit": { "tr": "Gönder" }, "Revise": { "tr": "Düzelt" } }
+  },
+
+  "designer": {
+    "activities": { "Draft": { "x": 100, "y": 200 }, "Review": { "x": 400, "y": 200 } }
+  }
+}
