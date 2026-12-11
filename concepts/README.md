@@ -11,6 +11,7 @@ Ortak kurallar [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md)'de; yapım sı
 | Kavram | Dosya | Tek cümle | Görevler (durum) |
 |---|---|---|---|
 | Scheme | [scheme.md](scheme.md) | Sürecin JSON tanımı; versiyonlanır | [ ] K-04, [ ] K-09, [ ] K-10 |
+| Stage | [stage.md](stage.md) | Activity'lerin üstünde gruplama; raporlama ve stage SLA | [ ] K-18, [ ] O-06 |
 | Activity | [activity.md](activity.md) | Sürecin beklediği kararlı adım | [ ] K-01, [ ] R-06, [ ] R-07 |
 | Transition | [transition.md](transition.md) | İki activity arasındaki yönlü geçiş | [ ] K-02, [ ] K-11, [ ] K-13 |
 | Command | [command.md](command.md) | Dışarıdan tetiklenen adlandırılmış eylem | [ ] K-05, [ ] R-08, [ ] R-09 |
@@ -22,7 +23,7 @@ Ortak kurallar [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md)'de; yapım sı
 | Work Calendar | [work-calendar.md](work-calendar.md) | İş günü/saat tanımı | [ ] K-16, [ ] R-13 |
 | SLA | [sla.md](sla.md) | Adımda beklenen süre ve eşikleri | [ ] O-04 |
 | Expression | [expression.md](expression.md) | Pluggable ifade değerlendirme | [ ] X-01, [ ] X-02, [ ] R-14 |
-| Subprocess | [subprocess.md](subprocess.md) | Alt süreçler (MVP'de yalnız model) | [ ] SP-01 ([ ] SP-02 v2) |
+| Subprocess | [subprocess.md](subprocess.md) | Call Activity (ayrı şemayı bileşen olarak çağırma) + fork | [ ] SP-01, [ ] SP-02 ([ ] SP-03 v1.1, [ ] SP-04 v2) |
 | Annotation / Localization | [annotation-localization.md](annotation-localization.md) | Metadata ve çeviri | [ ] K-17 ([ ] R-19 v2) |
 
 ## Çalışma zamanı katmanı
@@ -31,7 +32,7 @@ Ortak kurallar [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md)'de; yapım sı
 | Process Instance | [process-instance.md](process-instance.md) | Bir şemanın çalışan tek kopyası | [ ] R-02, [ ] R-15, [ ] R-16 |
 | Workflow Runtime | [workflow-runtime.md](workflow-runtime.md) | Motor; API ve geçiş algoritması | [ ] R-01, **[ ] R-03**, [ ] R-05, [ ] R-17, [ ] R-18 |
 | Persistence | [persistence.md](persistence.md) | Store arayüzleri ve tablolar | [ ] P-00, [ ] P-10, [ ] P-11 |
-| Observability | [observability.md](observability.md) | ActivityStay, event'ler, metrikler | [ ] O-01, [ ] O-02, [ ] O-03, [ ] O-05 |
+| Observability | [observability.md](observability.md) | ActivityStay, StageStay, event'ler, metrikler | [ ] O-01, [ ] O-02, [ ] O-03, [ ] O-05 (O-06 → stage.md) |
 | Tenant | [tenant.md](tenant.md) | Çok kiracılılık alanı | [ ] T-01 ([ ] T-02 v2) |
 
 Scenarios görevleri (S-01…S-05) yalnız [../README.md §8](../README.md#8-yapım-planı--sıra-ve-paralellik)'de tanımlıdır.

@@ -14,6 +14,8 @@ Bir sürecin tamamının bildirimsel tanımı: activity'ler, transition'lar, com
 - `version` (artan int) eklenir — sıralama, debug, "hangi versiyonda koştu" raporu için.
 - `definitionHash`: içerik değişmeden tekrar kaydedilirse yeni versiyon üretilmez.
 - Designer koordinatları `designer` bloğunda; motor bu bloğu okumaz.
+- `stages[]` sözlüğü: activity'lerin üstünde gruplama katmanı — bkz. [Stage](stage.md).
+- Başka şemayı bileşen olarak kullanma **inlining ile değil**, Call Activity ile (karar #20): şema, `subprocess.scheme` ile başka bir `code`'a referans verir; bkz. [Subprocess](subprocess.md).
 - Validator kaydetme anında çalışır (bkz. aşağıdaki kurallar).
 
 ## Alanlar
@@ -26,6 +28,7 @@ Bir sürecin tamamının bildirimsel tanımı: activity'ler, transition'lar, com
   "definitionHash": "sha256",
   "tenantId": null,
   "defaultCalendar": "default",
+  "stages": [],
   "activities": [],
   "transitions": [],
   "commands": [],
@@ -46,9 +49,11 @@ Bir sürecin tamamının bildirimsel tanımı: activity'ler, transition'lar, com
 - `isForSetState` aynı `state` değeri için en fazla bir activity'de.
 - Expression'lar seçili `engine`'in `Validate` çağrısından geçer; engine izin listesinde olmalı.
 - SLA / timer'da referans verilen takvim mevcut.
+- Activity `stage` mevcut bir stage'e işaret eder; stage adları ve `order` benzersiz (K-18).
+- Call Activity: çağrılan şema kayıtlı, çağrı grafı döngüsüz, `inputs`/`outputs` parametre adları iki tarafta da tanımlı, `Subprocess` trigger yalnız call activity'den çıkar (SP-02).
 
 ## MVP durumu
-Tam kapsamda. Inlining (şablon gömme) MVP dışı.
+Tam kapsamda. Inlining (şablon gömme) yapılmayacak; yerine Call Activity (modeli MVP, davranışı v1.1).
 
 ## İlişkili
 [Activity](activity.md) · [Transition](transition.md) · [Process Instance](process-instance.md) · [Persistence](persistence.md) · [Tenant](tenant.md)
@@ -63,8 +68,8 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). Bu görevler
 - **Girdi:** `ActivityDefinition`, `TransitionDefinition`, `CommandDefinition`, `ParameterDefinition`, `ActorDefinition`, `TimerDefinition` record'ları (K-01…K-03, K-05…K-08).
 - **Çıktı:** `Core/Model/SchemeDefinition.cs`
 - **Adımlar:**
-  1. `sealed record SchemeDefinition` — alanlar: `Code`, `SchemeId`, `Version`, `IsObsolete`, `DefinitionHash`, `TenantId?`, `DefaultCalendar`, `Activities`, `Transitions`, `Commands`, `Parameters`, `Actors`, `Timers`, `Localization`, `Designer (JsonElement?)`.
-  2. Yardımcılar: `InitialActivity`, `FindActivity(name)` (yoksa `ActivityNotFoundException`), `FindTransition(name)`, `GetOutgoing(activityName)`, `FindCommand(name)`, `FindActor(name)`, `FindTimer(name)`.
+  1. `sealed record SchemeDefinition` — alanlar: `Code`, `SchemeId`, `Version`, `IsObsolete`, `DefinitionHash`, `TenantId?`, `DefaultCalendar`, `Stages` (K-18), `Activities`, `Transitions`, `Commands`, `Parameters`, `Actors`, `Timers`, `Localization`, `Designer (JsonElement?)`.
+  2. Yardımcılar: `InitialActivity`, `FindActivity(name)` (yoksa `ActivityNotFoundException`), `FindTransition(name)`, `GetOutgoing(activityName)`, `FindCommand(name)`, `FindActor(name)`, `FindTimer(name)`, `FindStage(name)` / `StageOf(activityName)` (K-18), `CallActivities` (SP-02; `Subprocess != null` olanlar).
   3. Koleksiyonlar `ImmutableArray<T>`; isimle erişim için `FrozenDictionary` lazy.
 - **Kabul testi:** `FindActivity` yok → exception; `GetOutgoing` sıra şema sırasıyla aynı.
 
@@ -93,6 +98,8 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). Bu görevler
   - `SCH015` `sla.calendar`, `timer.calendar`, `defaultCalendar` → `ICalendarStore`'da var (bu kontrol runtime tarafında `ISchemeStore.Save` öncesi çağrılır; validator'a `Func<string,bool> calendarExists` verilir)
   - `SCH016` command `inputParameters` adları `parameters` içinde tanımlı
   - `SCH017` `exceptionsHandlers.target` mevcut activity (SetActivity) / mevcut state (SetState)
+  - `SCH018`–`SCH020` stage kuralları — tanımı [stage.md K-18](stage.md#görevler); K-10 bu kuralları içerir
+  - `SCH090` fork (SP-01); `SCH091`–`SCH096` Call Activity kuralları — tanımı [subprocess.md SP-02](subprocess.md#görevler); K-10'a `Func<string, SchemeDefinition?> schemeLookup` kancası bu kurallar için eklenir
 - **Kabul testi:** her kural için bir pozitif bir negatif şema (`tests/Core.Tests/Validation/*.json`).
 
 ### [ ] P-01 · ISchemeStore (bkz. [persistence.md](persistence.md#görevler))

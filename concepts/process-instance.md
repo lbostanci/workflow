@@ -12,7 +12,7 @@ Bir şemanın çalışan tek kopyası. Kendi mevcut activity'si, parametreleri, 
 
 ## Biz ne yapıyoruz
 - Aynı alanlar ve aynı status makinesi.
-- Eklenen: `Version` (optimistic concurrency), `LockedBy` / `LockedUntil` (lease), `SchemeVersion` (int), `CurrentActivityEnteredAt`.
+- Eklenen: `Version` (optimistic concurrency), `LockedBy` / `LockedUntil` (lease), `SchemeVersion` (int), `CurrentActivityEnteredAt`, `CurrentStage` / `CurrentStageEnteredAt` ([Stage](stage.md)), `NestingLevel` ([Subprocess](subprocess.md); `RootProcessId`/`ParentProcessId` referansta da var).
 
 ## Status makinesi
 | Status | Anlamı | Komut/timer kabul eder? |
@@ -30,8 +30,8 @@ Bir şemanın çalışan tek kopyası. Kendi mevcut activity'si, parametreleri, 
 
 ## Tablo (`WorkflowProcessInstance`)
 ```
-ProcessId, SchemeId, SchemeCode, SchemeVersion, RootProcessId, ParentProcessId, TenantId,
-Status, CurrentActivityName, CurrentState, CurrentActivityEnteredAt,
+ProcessId, SchemeId, SchemeCode, SchemeVersion, RootProcessId, ParentProcessId, NestingLevel, TenantId,
+Status, CurrentActivityName, CurrentState, CurrentActivityEnteredAt, CurrentStage, CurrentStageEnteredAt,
 PreviousActivityName, PreviousState, PreviousActivityForDirect, PreviousStateForDirect,
 PreviousActivityForReverse, PreviousStateForReverse,
 Parameters (jsonb), Version, LockedBy, LockedUntil, CreatedAt, UpdatedAt
@@ -57,8 +57,9 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md).
   2. `ProcessInstance` (çalışma nesnesi): `Record`, `Scheme: SchemeDefinition`, `Parameters: ParameterBag`, `CurrentActivity: ActivityDefinition`, türetilmiş `CurrentState`, yürütme bağlamı (`ExecutedActivity`, `ExecutedTransition`, `CurrentCommand`, `ExecutedTimer`, `IdentityId`, `ImpersonatedIdentityId`), `IsSchemeObsolete`.
   3. `ProcessStatus { Initialized, Running, Idled, Finalized, Terminated, Error }` + yardımcılar: `AcceptsCommands()` (Initialized, Idled, Error), `CanResume()` (Finalized, Terminated, Error, Idled).
   4. `ProcessInstanceLoader.LoadAsync(processId, ct)`: `IProcessStore.Get` → `ISchemeStore.GetById(record.SchemeId)` (cache) → `ParameterBag` jsonb'den → `ProcessInstance`. Yoksa `ProcessNotFoundException`.
-  5. `ApplyTransition(TransitionDefinition t, DateTimeOffset now)`: `Previous*` alanlarını classifier'a göre doldur (`Direct` → `*ForDirect`, `Reverse` → `*ForReverse`, her durumda `PreviousActivity/State`), `CurrentActivityName = t.To`, `CurrentActivityEnteredAt = now`.
-- **Kabul testi:** `ApplyTransition` Direct/Reverse/NotSpecified için previous alanları tablo testi; `AcceptsCommands` her status için.
+  5. `ApplyTransition(TransitionDefinition t, DateTimeOffset now)`: `Previous*` alanlarını classifier'a göre doldur (`Direct` → `*ForDirect`, `Reverse` → `*ForReverse`, her durumda `PreviousActivity/State`), `CurrentActivityName = t.To`, `CurrentActivityEnteredAt = now`; `Scheme.StageOf(t.To)?.Name != CurrentStage` ise `CurrentStage` güncellenir ve `CurrentStageEnteredAt = now` (aynı stage'de kalınırsa dokunulmaz). Türetilmiş `StageChanged` bayrağı O-06'ya döner.
+  6. `NestingLevel` record'da (`0` kök); `IsChild => ParentProcessId != null`.
+- **Kabul testi:** `ApplyTransition` Direct/Reverse/NotSpecified için previous alanları tablo testi; `AcceptsCommands` her status için; stage değişen/değişmeyen geçişte `CurrentStageEnteredAt` davranışı.
 
 ### [ ] R-15 · Status geçişleri ve hata kuralı
 - **Girdi:** R-02, R-03.
@@ -67,6 +68,7 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md).
   1. `AfterChain(instance)`: `CurrentActivity.IsFinal` → `Finalized`, değil → `Idled`.
   2. `OnUnhandledError(instance)`: `GetOutgoing(current)` içinde Command trigger varsa **veya** `ITimerStore.HasActive(processId)` → `Error`; yoksa `Terminated`. `ProcessErrored`/`ProcessTerminated` event, hata detayı event payload'ında.
   3. `OnLeaseExpired(record)` (R-05'ten): aynı kural; `LeaseExpired` event.
+  4. `Finalized`/`Terminated` sonucunda `StageStayWriter.OnFinalAsync` (O-06) çağrılır; `ParentProcessId != null` ise `SubprocessSignal` kancası (SP-03, v1.1'e kadar no-op).
 - **Kabul testi:** final → Finalized; komut çıkışı olan activity'de hata → Error; çıkışsız → Terminated.
 
 ### [ ] R-16 · SetState / SetActivity / Resume

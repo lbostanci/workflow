@@ -19,6 +19,8 @@ IdentityId (çıkışı tetikleyen), VisitNo, SlaDeadlineAt, SlaBreached (bool)
 - `DurationMs` duvar saati; `WorkingDurationMs` takvim-duyarlı (karar #10). İkisi de tutulur.
 - `ProcessInstance.CurrentActivityEnteredAt` ile anlık "şu an N saattir bekleyenler" sorgusu history'siz çıkar.
 
+Stage düzeyinde aynı desen: **`StageStay`** — her [Stage](stage.md) ziyareti bir satır; stage içindeki activity geçişleri satırı kapatmaz. Sütunlar `ActivityStay` ile aynı + `EnteredFromActivity`, `EnteredToActivity`, `ExitedFromActivity`, `ExitedToActivity`. `ProcessInstance.CurrentStage` / `CurrentStageEnteredAt` anlık sorgu için. Tanım ve görev: [stage.md O-06](stage.md#görevler).
+
 ### 2. Sinyal: `IWorkflowEventSink`
 ```csharp
 public interface IWorkflowEventSink
@@ -26,9 +28,9 @@ public interface IWorkflowEventSink
     Task PublishAsync(WorkflowEvent e, CancellationToken ct);
 }
 ```
-Event'ler: `ProcessCreated`, `ActivityEntered`, `ActivityExited` (süreler dahil), `TransitionExecuted`, `CommandRejected`, `ProcessFinalized`, `ProcessErrored`, `ProcessTerminated`, `TimerScheduled`, `TimerFired`, `TimerMissed`, `SlaWarning`, `SlaBreached`, `SlaRecovered`, `OutboxItemFailed`, `LeaseExpired`.
+Event'ler: `ProcessCreated`, `ActivityEntered`, `ActivityExited` (süreler dahil), `StageEntered`, `StageExited` (süreler dahil; O-06), `TransitionExecuted`, `CommandRejected`, `ProcessFinalized`, `ProcessErrored`, `ProcessTerminated`, `TimerScheduled`, `TimerFired`, `TimerMissed`, `SlaWarning`, `SlaBreached`, `SlaRecovered` (payload'da `stage` dolu ise stage SLA'sı), `OutboxItemFailed`, `LeaseExpired`; v1.1 (SP-03): `SubprocessStarted`, `SubprocessCompleted`, `SubprocessFailed`, `SubprocessErrored`.
 
-Ortak zarf: `eventId, type, occurredAt, processId, schemeCode, schemeVersion, tenantId, activityName, sequence, payload`.
+Ortak zarf: `eventId, type, occurredAt, processId, rootProcessId, parentProcessId, schemeCode, schemeVersion, tenantId, activityName, stageName, sequence, payload`. `rootProcessId == processId` ve `parentProcessId == null` kök süreçte; `stageName` stage'siz activity'de null.
 
 Sink'ler:
 | Sink | Garanti | Kullanım |
@@ -43,7 +45,9 @@ Metrikler (`System.Diagnostics.Metrics`):
 |---|---|---|
 | `workflow.activity.dwell_seconds` | histogram | scheme, activity, tenant, exit_trigger |
 | `workflow.activity.active_count` | gauge | scheme, activity, tenant |
-| `workflow.sla.warning_total` / `breach_total` | counter | scheme, activity, tenant, threshold |
+| `workflow.stage.dwell_seconds` / `working_dwell_seconds` | histogram | scheme, stage, tenant (O-06) |
+| `workflow.stage.active_count` | gauge | scheme, stage, tenant (O-06) |
+| `workflow.sla.warning_total` / `breach_total` | counter | scheme, activity, stage, tenant, threshold |
 | `workflow.transition.duration_ms` | histogram | scheme, transition |
 | `workflow.timer.lag_seconds` | histogram | node |
 | `workflow.outbox.pending` / `failed` | gauge | node |
@@ -54,6 +58,12 @@ Task<IReadOnlyList<ActivityStay>> GetActivityStaysAsync(Guid processId, ct);
 Task<PagedResult<ActivityStay>> QueryStaysAsync(StayQuery q, ct);          // scheme/activity/tarih/tenant filtresi
 Task<IReadOnlyList<OverdueProcess>> GetOverdueProcessesAsync(string? schemeCode, string? activity, TimeSpan olderThan, ct);
 Task<SlaStatus> GetSlaStatusAsync(Guid processId, ct);
+// O-06
+Task<IReadOnlyList<StageStay>> GetStageStaysAsync(Guid processId, ct);
+Task<PagedResult<StageStay>> QueryStageStaysAsync(StageStayQuery q, ct);
+Task<StayStatistics> GetStageStatisticsAsync(string schemeCode, string stage, DateTimeOffset from, DateTimeOffset to, ct);
+// SP-03 (v1.1)
+Task<ProcessTreeNode> GetProcessTreeAsync(Guid rootProcessId, ct);
 ```
 
 ## Alert senaryosu (örnek)
@@ -70,13 +80,13 @@ Task<SlaStatus> GetSlaStatusAsync(Guid processId, ct);
 Tam kapsamda.
 
 ## İlişkili
-[SLA](sla.md) · [Timer](timer.md) · [Action](action.md) · [Persistence](persistence.md) · [Process Instance](process-instance.md)
+[SLA](sla.md) · [Stage](stage.md) · [Timer](timer.md) · [Action](action.md) · [Persistence](persistence.md) · [Process Instance](process-instance.md)
 
 ---
 
 ## Görevler
 
-Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). O-01/O-02/O-03 birbirinden bağımsız, paralel yapılır; O-05 hepsinden sonra.
+Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). O-01/O-02/O-03 birbirinden bağımsız, paralel yapılır; O-05 hepsinden sonra. **O-06 (stage gözlemlenebilirliği)** [stage.md](stage.md#görevler)'de tanımlıdır; O-01, O-02, O-04 ve R-03'e bağlıdır.
 
 ### [ ] O-01 · ActivityStay yazımı (StayWriter)
 - **Girdi:** P-03 (`IHistoryStore`), K-16 (`IWorkCalendar`), R-13.
@@ -92,7 +102,7 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). O-01/O-02/O-
 - **Girdi:** K-12 (`IWorkflowEventSink`), P-06.
 - **Çıktı:** `Observability/Events/WorkflowEvent.cs` (+ alt tipler), `InProcessEventSink.cs`, `OutboxEventSink.cs`, `CompositeEventSink.cs`, `EventDispatcher.cs`
 - **Adımlar:**
-  1. `abstract record WorkflowEvent(EventId, Type: WorkflowEventType, OccurredAt, ProcessId, SchemeCode, SchemeVersion, TenantId?, ActivityName?, Sequence)`; alt tipler dosyadaki liste (`ActivityExitedEvent` süreler taşır, `SlaWarningEvent` threshold/deadline, `CommandRejectedEvent` reason, `ProcessErroredEvent` exception type/message).
+  1. `abstract record WorkflowEvent(EventId, Type: WorkflowEventType, OccurredAt, ProcessId, RootProcessId, ParentProcessId?, SchemeCode, SchemeVersion, TenantId?, ActivityName?, StageName?, Sequence)`; alt tipler dosyadaki liste (`ActivityExitedEvent` süreler taşır, `SlaWarningEvent` threshold/deadline/stage?, `CommandRejectedEvent` reason, `ProcessErroredEvent` exception type/message). `StageEntered`/`StageExited` alt tipleri ve `Subprocess*` tipleri `WorkflowEventType` enum'unda baştan yer alır; üretimleri O-06 / SP-03.
   2. `IWorkflowEventSink` birden fazla kayıtlı olabilir; `CompositeEventSink` hepsini çağırır; bir sink hatası diğerlerini engellemez (log + devam).
   3. `OutboxEventSink`: `IOutboxStore.Enqueue(kind: Event, payload: event JSON)` — ambient uow varsa onun içinde. Teslim: `OutboxWorker` `kind=Event` item'ı `IEventDeliveryHandler` (uygulamanın implement ettiği; message bus, webhook…) ile dağıtır; yoksa item `Done` işaretlenir ve uyarı log (sink kayıtlı ama tüketici yok).
   4. `InProcessEventSink`: `event Action<WorkflowEvent>`; senkron, test ve basit hook'lar için.
@@ -114,7 +124,7 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). O-01/O-02/O-
 - **Adımlar:**
   1. `GetActivityStaysAsync(processId)` → `IHistoryStore.GetStays` (giriş sırası).
   2. `QueryStaysAsync(StayQuery)` → `PagedResult<ActivityStay>`; `StayQuery` doğrulama (`Size ≤ 500`).
-  3. `GetOverdueProcessesAsync(schemeCode?, activity?, olderThan, tenantId?)` → `IProcessStore.QueryOverdue(enteredBefore = now - olderThan)` → `OverdueProcess(ProcessId, SchemeCode, Activity, State, EnteredAt, WaitingWall, WaitingWorking)` — `WaitingWorking` takvimle hesaplanır.
+  3. `GetOverdueProcessesAsync(schemeCode?, activity?, olderThan, tenantId?)` → `IProcessStore.QueryOverdue(enteredBefore = now - olderThan)` → `OverdueProcess(ProcessId, SchemeCode, Activity, State, Stage?, EnteredAt, StageEnteredAt?, WaitingWall, WaitingWorking)` — `WaitingWorking` takvimle hesaplanır. `stage?` filtresi O-06 ile gelir.
   4. `GetSlaStatusAsync(processId)` → O-04.
   5. `GetStayStatisticsAsync(schemeCode, activity, from, to)` → p50/p95/avg wall ve working (SQL `percentile_cont`; InMemory'de bellek içi) — raporlama için hazır istatistik.
 - **Kabul testi:** 20 stay ile p95 hesabı; overdue listesi `olderThan` sınırını doğru uygular.

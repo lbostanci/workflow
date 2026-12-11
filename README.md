@@ -4,7 +4,7 @@
 > Kavram tanımları ve **görev listeleri** için: [concepts/README.md](concepts/README.md) (her kavram ayrı dosya, her dosyanın sonunda "Görevler")
 > Proje yapısı ve kodlama kuralları: [PROJECT-STRUCTURE.md](PROJECT-STRUCTURE.md)
 > Yapım sırası ve paralellik: bu dosya §8
-> Son güncelleme: 2026-11-03
+> Son güncelleme: 2026-12-11
 
 ---
 
@@ -14,7 +14,7 @@ Genel amaçlı, .NET'e gömülü (embedded library) bir iş akışı motoru. Ref
 [Optimajet Workflow Engine .NET](https://docs.workflowengine.io/) — "aynısının daha iyisi" hedefleniyor.
 Referansın ücretli sunduğu çoklu-sunucu çalışması, gözlemlenebilirlik ve outbox deseni çekirdeğe alınıyor.
 
-**Durum:** Kavram modeli dondu, görev listeleri yazıldı. Kod yazılmadı. Sonraki adım: §8'deki Dalga 0'dan başla.
+**Durum:** Kavram modeli dondu, görev listeleri yazıldı. Kod yazılmadı. 2026-12-11: Stage katmanı ve Call Activity (bileşen alt süreç) tasarımı eklendi (karar #19–#21; `concepts/stage.md`, `concepts/subprocess.md`). Sonraki adım: §8'deki Dalga 0'dan başla.
 
 ---
 
@@ -40,15 +40,19 @@ Referansın ücretli sunduğu çoklu-sunucu çalışması, gözlemlenebilirlik v
 | 16 | Fork içeren şema MVP'de validator hatası (`SCH090`); sessiz yok sayma yok | 2026-11-03 |
 | 17 | Platform **.NET 10 LTS**, C# 14 | 2026-11-03 |
 | 18 | ORM **EF Core 10** (Npgsql provider, EF migrations). Dapper kullanılmaz. `SKIP LOCKED` / `RETURNING` / `ON CONFLICT` gibi sorgular EF üzerinden ham SQL (`SqlQuery<T>`, `ExecuteSqlAsync`) | 2026-11-03 |
+| 19 | **Stage katmanı** MVP'de: şemada `stages[]`, activity'de `stage`; davranışı değiştirmez, `StageStay` + `StageEntered/Exited` event + stage SLA üretir (`concepts/stage.md`) | 2026-12-11 |
+| 20 | Bileşen alt süreç modeli **ayrı şemaya referans** (Call Activity: activity'de `subprocess { scheme, version, inputs, outputs, onParentExit }`, transition'da `Subprocess` trigger). Inlining (kopyalama) yapılmaz; aynı-şema fork yalnız paralel child için, v2 | 2026-12-11 |
+| 21 | Call Activity **modeli ve validator'ı MVP'de** (SP-02, `SCH091–096`), **davranışı v1.1** (SP-03, Dalga 10). MVP'de call activity içeren şema `SCH096` ile reddedilir | 2026-12-11 |
 
 ---
 
 ## 3. MVP kapsamı (dondurulmuş)
 
 ### 3.1 Model
-- Scheme (JSON, `code`, `schemeId`, `version`, `isObsolete`, `definitionHash`)
-- Activity: `name`, `state`, `isInitial`, `isFinal`, `isForSetState`, `isAutoSchemeUpdate`, `implementation[]`, `exceptionsHandlers[]`, `executionTimeout`, `idleTimeout`, `sla`, `annotations`
-- Transition: `from`, `to`, `classifier`, `trigger`, `conditions[]` (+And/Or), `restrictions[]` (+And/Or), `annotations`
+- Scheme (JSON, `code`, `schemeId`, `version`, `isObsolete`, `definitionHash`, `stages[]`)
+- Stage: `name`, `order`, `displayName`, `sla`, `annotations` — activity gruplaması; davranışsız, gözlemlenebilirlik için (karar #19)
+- Activity: `name`, `state`, `stage`, `isInitial`, `isFinal`, `isForSetState`, `isAutoSchemeUpdate`, `implementation[]`, `exceptionsHandlers[]`, `executionTimeout`, `idleTimeout`, `sla`, `annotations`, `subprocess` (Call Activity; model MVP, davranış v1.1)
+- Transition: `from`, `to`, `classifier`, `trigger` (Command / Auto / Timer / Subprocess), `conditions[]` (+And/Or), `restrictions[]` (+And/Or), `annotations`
 - Command: `name`, `inputParameters[]`
 - Parameter: `name`, `type`, `purpose` (Temporary / Persistence / System), `isIndexed`
 - Condition: Always / Action / Expression / Otherwise
@@ -58,7 +62,7 @@ Referansın ücretli sunduğu çoklu-sunucu çalışması, gözlemlenebilirlik v
 - Work Calendar: haftalık çalışma günleri/saatleri + tatiller + saat dilimi; MVP'de tek `default`
 - SLA (activity üzerinde): `expected`, `warnAt[]`, `breachAt`, `calendar`
 - Annotation
-- Modelde alan var, davranış yok: Subprocess (`rootProcessId`, `parentProcessId`, `nestingLevel`, fork alanları), Localization, PreExecution, Impersonation, `DisablePersist*`
+- Modelde alan var, davranış yok: Subprocess (`rootProcessId`, `parentProcessId`, `nestingLevel`, fork alanları, Call Activity `subprocess` bloğu), Localization, PreExecution, Impersonation, `DisablePersist*`
 
 ### 3.2 Runtime
 - Stateless: her komut yükle → yürüt → kaydet; bellekte yalnız şema cache'i
@@ -73,11 +77,12 @@ Referansın ücretli sunduğu çoklu-sunucu çalışması, gözlemlenebilirlik v
 
 ### 3.3 Gözlemlenebilirlik
 - `ActivityStay` tablosu: her activity ziyareti bir satır (`enteredAt`, `exitedAt`, `durationMs`, `workingDurationMs`, `enteredVia`, `exitedVia`, `exitTrigger`, `identityId`, `visitNo`, `slaDeadlineAt`, `tenantId`)
-- `ProcessInstance.CurrentActivityEnteredAt`
-- `IWorkflowEventSink` event'leri: ProcessCreated, ActivityEntered, ActivityExited, TransitionExecuted, CommandRejected, ProcessFinalized/Errored/Terminated, TimerScheduled/Fired/Missed, SlaWarning/Breached/Recovered, OutboxItemFailed, LeaseExpired
+- `StageStay` tablosu: her stage ziyareti bir satır, aynı sütun deseni (karar #19)
+- `ProcessInstance.CurrentActivityEnteredAt`, `CurrentStage`, `CurrentStageEnteredAt`
+- `IWorkflowEventSink` event'leri: ProcessCreated, ActivityEntered, ActivityExited, StageEntered, StageExited, TransitionExecuted, CommandRejected, ProcessFinalized/Errored/Terminated, TimerScheduled/Fired/Missed, SlaWarning/Breached/Recovered, OutboxItemFailed, LeaseExpired
 - Sink'ler: Outbox (aynı transaction, process-başına `sequence` ile sıralı), In-process, OpenTelemetry
-- Metrikler: `workflow.activity.dwell_seconds`, `workflow.activity.active_count`, `workflow.sla.breach_total`, `workflow.sla.warning_total`, `workflow.transition.duration_ms`, `workflow.timer.lag_seconds`, `workflow.outbox.pending`, `workflow.outbox.failed`
-- Sorgu API: `GetActivityStaysAsync`, `QueryStaysAsync`, `GetOverdueProcessesAsync`, `GetSlaStatusAsync`
+- Metrikler: `workflow.activity.dwell_seconds`, `workflow.activity.active_count`, `workflow.stage.dwell_seconds`, `workflow.stage.active_count`, `workflow.sla.breach_total`, `workflow.sla.warning_total`, `workflow.transition.duration_ms`, `workflow.timer.lag_seconds`, `workflow.outbox.pending`, `workflow.outbox.failed`
+- Sorgu API: `GetActivityStaysAsync`, `QueryStaysAsync`, `GetStageStaysAsync`, `QueryStageStaysAsync`, `GetOverdueProcessesAsync`, `GetSlaStatusAsync`
 - SLA eşikleri timer tablosunu kullanır; durumu değiştirmez, yalnız event üretir (IdleTimeout'tan farkı bu)
 
 ### 3.4 Persistence
@@ -102,7 +107,8 @@ Host/API      → HTTP API, designer (MVP dışı)
 
 ## 4. Sonraki sürümler
 
-- **v2:** node rol ayrımı (sadece komut / sadece timer), yetim recovery politikaları, Subprocess davranışı, Localization, PreExecution (simülasyon), çoklu takvim
+- **v1.1 (MVP'nin hemen ardından, Dalga 10):** Call Activity yaşam döngüsü (SP-03) — stage arkasında ayrı şemadan child süreç; `samples/CreditCheck`
+- **v2:** node rol ayrımı (sadece komut / sadece timer), yetim recovery politikaları, Subprocess fork/merge (paralel child, SP-04), Localization, PreExecution (simülasyon), çoklu takvim
 - **v3:** history/stay partitioning, bulk API, HTTP API, Designer
 
 ---
@@ -110,7 +116,9 @@ Host/API      → HTTP API, designer (MVP dışı)
 ## 5. Açık sorular
 Format: `- [Görev] soru — önerilen cevap — tarih — durum (bekliyor | uygulandı, onay bekliyor | kapatıldı #karar)`. Protokol: `AGENTS.md §5`.
 
-- (yok)
+- [SP-03] Call Activity davranışı MVP'de mi, hemen sonrasında mı? — Model ve validator MVP'de (SP-02), davranış v1.1 (Dalga 10); kritik yol uzamaz, migration kırılmaz — 2026-12-11 — uygulandı, onay bekliyor (#21)
+- [O-06] Stage düzeyinde SLA istenir mi? — Evet: activity SLA'sı ile aynı `SlaDefinition`, stage'e ilk girişte kurulur, stage içi geçişte silinmez; `samples/InvoiceApproval` Approval stage'ine 5 wdays/80% eklendi — 2026-12-11 — uygulandı, onay bekliyor (#19)
+- [K-18] `samples/InvoiceApproval/scheme.json`'a `stages[]` ve activity `stage` alanları eklendi (kabul testleri için gerekli) — 2026-12-11 — uygulandı, onay bekliyor
 
 ---
 
@@ -125,7 +133,7 @@ Format: `- [Görev] soru — önerilen cevap — tarih — durum (bekliyor | uyg
 - `samples/InvoiceApproval/scheme.json` + `README.md` — kabul testlerinin ortak örnek şeması ve kapsadığı özellikler
 - `PROJECT-STRUCTURE.md` — solution yapısı, teknik kurallar, görev şablonu, isimlendirme
 - `concepts/README.md` — kavram dizini; her kavram kendi dosyasında, sonunda **Görevler** bölümü:
-  - `concepts/scheme.md`, `activity.md`, `transition.md`, `command.md`, `parameter.md`, `condition.md`, `actor-rule.md`, `action.md`, `timer.md`, `work-calendar.md`, `sla.md`, `process-instance.md`, `workflow-runtime.md`, `persistence.md`, `observability.md`, `expression.md`, `tenant.md`, `subprocess.md`, `annotation-localization.md`
+  - `concepts/scheme.md`, `stage.md`, `activity.md`, `transition.md`, `command.md`, `parameter.md`, `condition.md`, `actor-rule.md`, `action.md`, `timer.md`, `work-calendar.md`, `sla.md`, `process-instance.md`, `workflow-runtime.md`, `persistence.md`, `observability.md`, `expression.md`, `tenant.md`, `subprocess.md`, `annotation-localization.md`
 - `team-overview.html` — ekip için paylaşılabilir özet sayfa (bu dokümanlara yönlendirir)
 
 ---
@@ -137,24 +145,25 @@ Kural: bir görev, **Girdi** satırındaki görevler bitmeden başlamaz. İlerle
 | Dalga | Görevler (paralel) | Dosya | Çıktı / kilometre taşı | İlerleme |
 |---|---|---|---|---|
 | **0 — iskelet** | W0-01 Solution · W0-02 CI · W0-03 task-status.sh (tanımlar aşağıda) | — | `dotnet build` yeşil | 0/3 |
-| **1 — temel tipler** | K-00 WorkDuration · K-01 Activity · K-02 Transition · K-05 Command · K-06 Parameter+ParameterBag · K-07 Actor · K-08 Timer · O-03 Meter | timer, activity, transition, command, parameter, actor-rule, observability | Tüm model record'ları; hepsi bağımsız, 8 kişi paralel çalışabilir | 0/8 |
+| **1 — temel tipler** | K-00 WorkDuration · K-01 Activity · K-02 Transition · K-05 Command · K-06 Parameter+ParameterBag · K-07 Actor · K-08 Timer · K-18 Stage · O-03 Meter | timer, activity, transition, command, parameter, actor-rule, stage, observability | Tüm model record'ları; hepsi bağımsız, 9 kişi paralel çalışabilir | 0/9 |
 | **2 — şema** | K-04 SchemeDefinition · K-16 WorkCalendar · K-17 Annotation/Localization | scheme, work-calendar, annotation-localization | K-04 yalnız dalga 1'e bağlı; K-16 yalnız K-00'a | 0/3 |
-| **3 — parse & arayüzler** | K-09 JSON parser · K-12 Extensibility arayüzleri · P-00 Persistence.Abstractions · SP-01 Subprocess alanları | scheme, condition, persistence, subprocess | `samples/InvoiceApproval/scheme.json` parse edilir; tüm arayüzler derlenir | 0/4 |
+| **3 — parse & arayüzler** | K-09 JSON parser · K-12 Extensibility arayüzleri · P-00 Persistence.Abstractions · SP-01 Subprocess fork alanları | scheme, condition, persistence, subprocess | `samples/InvoiceApproval/scheme.json` parse edilir; tüm arayüzler derlenir | 0/4 |
 | **4 — çekirdek yürütme** | K-10 Validator · K-13 RestrictionEvaluator · K-14 ConditionPipeline · K-15 TimerDueCalculator · P-10 InMemory · X-01 NCalc · X-02 DynamicExpresso · **P-11 PostgreSQL (başlar, dalga 6'ya kadar sürer)** | scheme, transition, condition, timer, persistence, expression | Core birim testleri tamam; InMemory sözleşme testleri yeşil | 0/8 |
-| **5 — selector & runtime iskeleti** | K-11 TransitionSelector · R-01 Runtime iskeleti/pool/heartbeat · R-02 ProcessInstance · R-10 Rule provider'lar · R-13 CalendarResolver · R-14 Evaluator resolver · O-02 Event sink'ler · T-01 TenantId taşıma | transition, workflow-runtime, process-instance, actor-rule, work-calendar, expression, observability, tenant | Henüz geçiş yok; her parça ayrı test edilir | 0/8 |
-| **6 — geçiş motoru** | **R-03 TransitionExecutor** (kritik yol) + ona bağlı olarak aynı dalgada yazılan: R-11 ActionRunner · O-01 StayWriter · R-15 StatusResolver | workflow-runtime, action, observability, process-instance | **İlk uçtan uca geçiş:** `CreateInstance` → `ExecuteCommand` → `Idled`; auto zincir çalışır | 0/4 |
+| **5 — selector & runtime iskeleti** | K-11 TransitionSelector · R-01 Runtime iskeleti/pool/heartbeat · R-02 ProcessInstance · R-10 Rule provider'lar · R-13 CalendarResolver · R-14 Evaluator resolver · O-02 Event sink'ler · T-01 TenantId taşıma · SP-02 Call Activity modeli+validator | transition, workflow-runtime, process-instance, actor-rule, work-calendar, expression, observability, tenant, subprocess | Henüz geçiş yok; her parça ayrı test edilir | 0/9 |
+| **6 — geçiş motoru** | **R-03 TransitionExecutor** (kritik yol) + ona bağlı olarak aynı dalgada yazılan: R-11 ActionRunner · O-01 StayWriter · R-15 StatusResolver · O-06 Stage gözlemlenebilirliği | workflow-runtime, action, observability, process-instance, stage | **İlk uçtan uca geçiş:** `CreateInstance` → `ExecuteCommand` → `Idled`; auto zincir çalışır; stage event'leri üretilir | 0/5 |
 | **7 — komut yüzeyi & arka plan** | R-08 GetAvailableCommands · R-09 ExecuteCommand · R-04 TimerWorker · R-12 OutboxWorker · R-06 ExceptionHandler · O-04 SlaScheduler | command, timer, action, activity, sla | Timer ateşler, outbox action çalışır, SLA event üretir | 0/6 |
 | **8 — tamamlayıcılar** | R-05 Lease expiry · R-07 Timeout'lar · R-16 SetState/Resume · R-17 Scheme göçü · O-05 Sorgu API · R-18 Runtime fasadı | workflow-runtime, activity, process-instance, observability | API yüzeyi tamam | 0/6 |
 | **9 — doğrulama** | S-01 Scenarios test altyapısı (JSON şema + komut dizisi → beklenen state, data-driven) · S-02 `InvoiceApproval` tam senaryo seti · S-03 Postgres entegrasyon (Testcontainers) · S-04 2-node simülasyon (aynı DB, iki runtime, timer/outbox çift çalışmıyor) · S-05 yük testi (10k instance, timer lag) · `samples/InvoiceApproval` host | — | **MVP tamam** | 0/5 |
+| **10 — v1.1 (MVP sonrası)** | SP-03 Call Activity yaşam döngüsü (`samples/CreditCheck`, `InvoiceApproval/scheme.v2.json`) | subprocess | Stage arkasında ayrı şemadan child süreç uçtan uca | 0/1 |
 
 ### Kritik yol
-K-00 → K-01/K-02 → K-04 → K-09/K-12 → P-00 → P-10 → K-11 → R-02 → **R-03** → R-09 → R-04 → S-02. Bu zincirdeki gecikme MVP'yi geciktirir; diğer her şey bunun etrafına paralel yerleşir.
+K-00 → K-01/K-02 → K-04 → K-09/K-12 → P-00 → P-10 → K-11 → R-02 → **R-03** → R-09 → R-04 → S-02. Bu zincirdeki gecikme MVP'yi geciktirir; diğer her şey bunun etrafına paralel yerleşir. Stage (K-18, O-06) ve Call Activity modeli (SP-02) kritik yola girmez; R-03 stage yazıcısını arayüz üzerinden çağırır.
 
 ### Paralellik özeti
-- Dalga 1: 8 bağımsız görev.
+- Dalga 1: 9 bağımsız görev.
 - Dalga 4: 7 bağımsız görev + Postgres uzun süreli.
-- Dalga 5: 8 bağımsız görev.
-- R-03 tek kişilik; dalga 6'da diğer üçü ona yardımcı parçaları hazırlar.
+- Dalga 5: 9 bağımsız görev.
+- R-03 tek kişilik; dalga 6'da diğer dördü ona yardımcı parçaları hazırlar.
 - Postgres (P-11) dalga 4'te başlar, sözleşme testleri InMemory ile aynı olduğu için Runtime geliştirmesi InMemory üzerinde ilerler; Postgres dalga 9'dan önce yetişmesi yeterli.
 
 ### Dalga 0 — görev tanımı (başka dosyası yok)

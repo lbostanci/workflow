@@ -13,7 +13,8 @@
 
 ## Biz ne yapıyoruz
 - Aynı model. Condition'suz transition validator hatası (karar #12).
-- Subprocess alanları modelde var, davranış MVP dışı.
+- Dördüncü trigger tipi **`Subprocess`** (`event: Completed | Failed`): yalnız Call Activity'den çıkan transition'larda; child bitince ateşler, restriction değerlendirilmez. Bkz. [Subprocess](subprocess.md). Model MVP'de, davranış v1.1.
+- Fork alanları modelde var, davranış v2.
 
 ## Alanlar
 ```json
@@ -40,6 +41,10 @@
 Timer trigger örneği:
 ```json
 "trigger": { "type": "Timer", "timer": "ReviewDeadline" }
+```
+Subprocess trigger örneği (yalnız `subprocess` bloğu olan activity'den):
+```json
+"trigger": { "type": "Subprocess", "event": "Completed" }
 ```
 
 ## Seçim algoritması (aynı trigger'a birden fazla transition)
@@ -70,7 +75,7 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). K-02 bağım
 - **Çıktı:** `Core/Model/TransitionDefinition.cs`, `TriggerDefinition.cs`, `ConditionDefinition.cs`, `RestrictionDefinition.cs`
 - **Adımlar:**
   1. `sealed record TransitionDefinition(Name, From, To, Classifier = NotSpecified, Trigger, Conditions: ImmutableArray<ConditionDefinition>, ConditionsConcatenation = And, Restrictions: ImmutableArray<RestrictionDefinition>, AllowConcatenation = And, RestrictConcatenation = And, Annotations?, IsFork = false, SubprocessInOut = Auto, MergeViaSetState = false, DisableParentStateControl = false)`.
-  2. `TriggerDefinition(Type: TriggerType, Command?, Timer?)`; `TriggerType { Command, Auto, Timer }`.
+  2. `TriggerDefinition(Type: TriggerType, Command?, Timer?, SubprocessEvent: SubprocessEvent? = null)`; `TriggerType { Command, Auto, Timer, Subprocess }`; `SubprocessEvent { Completed, Failed }` (SP-02 kullanır; enum burada tanımlanır).
   3. `ConditionDefinition(Type: ConditionType, Action: NamedReference?, Engine?, Expression?, ResultOnPreExecution?)`; `ConditionType { Always, Action, Expression, Otherwise }`.
   4. `RestrictionDefinition(Type: RestrictionType, Actor)`; `RestrictionType { Allow, Restrict }`.
   5. Enum'lar: `TransitionClassifier { NotSpecified, Direct, Reverse }`, `ConcatenationType { And, Or }`, `SubprocessInOut { Auto, Start, Finalize }`.
@@ -81,8 +86,8 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). K-02 bağım
 - **Çıktı:** `Core/Execution/TransitionSelector.cs`
 - **Adımlar:**
   1. `SelectAsync(SchemeDefinition, currentActivity, TriggerMatch trigger, EvaluationContext ctx, string? identityId, ct) : TransitionDefinition?`
-  2. Aday küme: `GetOutgoing(current)` içinden trigger tipi ve adı eşleşenler, şema sırası korunur.
-  3. Trigger Command ise `RestrictionEvaluator.IsAllowedAsync` geçmeyenleri ele.
+  2. Aday küme: `GetOutgoing(current)` içinden trigger tipi ve adı eşleşenler (`Subprocess` için `event` eşleşir), şema sırası korunur.
+  3. Trigger Command ise `RestrictionEvaluator.IsAllowedAsync` geçmeyenleri ele (`Subprocess`, `Timer`, `Auto` için restriction yok).
   4. Kalanlarda: `Always` olan varsa ilk; yoksa `Action/Expression` condition'lı olanları sırayla değerlendir (`ConditionsConcatenation` ile birleştir), ilk geçen; hiçbiri yoksa `Otherwise`; o da yoksa `null`.
   5. Condition değerlendirmesi kısa devre yapar (`And` ilk false'ta, `Or` ilk true'da durur).
 - **Kabul testi:** 6 senaryo — yalnız Always; Always + Expression (Always kazanır); iki Expression ilk false ikinci true; hiçbiri geçmez + Otherwise; hiçbiri geçmez, Otherwise yok → null; restriction eler → null.

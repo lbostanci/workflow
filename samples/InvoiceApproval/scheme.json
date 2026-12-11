@@ -4,6 +4,14 @@
   "defaultCalendar": "default",
   "tenantId": null,
 
+  "stages": [
+    { "name": "Preparation", "order": 1, "displayName": "Hazırlık" },
+    { "name": "Approval",    "order": 2, "displayName": "Onay",
+      "sla": { "expected": "5 wdays", "warnAt": ["80%"], "breachAt": "100%", "calendar": "default" },
+      "annotations": { "owner": "finance" } },
+    { "name": "Closed",      "order": 3, "displayName": "Kapanış" }
+  ],
+
   "parameters": [
     { "name": "Amount",   "type": "number",  "clrType": "System.Decimal", "purpose": "Persistence", "isIndexed": true },
     { "name": "Currency", "type": "string",  "purpose": "Persistence" },
@@ -32,9 +40,9 @@
   ],
 
   "activities": [
-    { "name": "Draft", "state": "Draft", "isInitial": true, "isForSetState": true, "isAutoSchemeUpdate": true },
+    { "name": "Draft", "state": "Draft", "stage": "Preparation", "isInitial": true, "isForSetState": true, "isAutoSchemeUpdate": true },
 
-    { "name": "Review", "state": "Under Review", "isForSetState": true, "isAutoSchemeUpdate": true,
+    { "name": "Review", "state": "Under Review", "stage": "Approval", "isForSetState": true, "isAutoSchemeUpdate": true,
       "implementation": [
         { "order": 0, "mode": "outbox",
           "action": { "name": "NotifyReviewer", "parameter": { "channel": "email", "template": "invoice-review" } } }
@@ -45,20 +53,20 @@
       "sla": { "expected": "2 wdays", "warnAt": ["50%", "80%"], "breachAt": "100%", "calendar": "default" },
       "annotations": { "owner": "finance", "formId": "inv-review" } },
 
-    { "name": "DirectorReview", "state": "Under Review",
+    { "name": "DirectorReview", "state": "Under Review", "stage": "Approval",
       "implementation": [
         { "order": 0, "mode": "outbox",
           "action": { "name": "NotifyReviewer", "parameter": { "channel": "email", "template": "invoice-director" } } }
       ],
       "sla": { "expected": "3 wdays", "warnAt": ["80%"], "breachAt": "100%" } },
 
-    { "name": "Escalated", "state": "Escalated", "isForSetState": true,
+    { "name": "Escalated", "state": "Escalated", "stage": "Approval", "isForSetState": true,
       "implementation": [
         { "order": 0, "mode": "inline", "action": { "name": "MarkEscalated" } }
       ] },
 
-    { "name": "Rejected", "state": "Rejected", "isFinal": true },
-    { "name": "Approved", "state": "Approved", "isFinal": true,
+    { "name": "Rejected", "state": "Rejected", "stage": "Closed", "isFinal": true },
+    { "name": "Approved", "state": "Approved", "stage": "Closed", "isFinal": true,
       "implementation": [
         { "order": 0, "mode": "outbox", "action": { "name": "PostToErp", "parameter": { "system": "erp" } } }
       ] }

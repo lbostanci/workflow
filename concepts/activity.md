@@ -14,6 +14,8 @@ Process instance'ın beklediği kararlı durum. Instance her an tam olarak bir a
 ## Biz ne yapıyoruz
 - Çekirdek aynen. `State` / `Activity` ayrımı korunur (iş durumu vs fiziksel durum).
 - `sla` bloğu eklenir — bkz. [SLA](sla.md). `idleTimeout`'tan farkı: SLA durumu değiştirmez, yalnız event üretir.
+- `stage` alanı eklenir — activity'nin ait olduğu [Stage](stage.md); isteğe bağlı, davranışı değiştirmez, raporlama ve stage SLA'sı için.
+- `subprocess` bloğu eklenir — activity'yi **Call Activity** yapar: girişte ayrı bir şemadan child instance açılır; bkz. [Subprocess](subprocess.md). Model MVP'de, davranış v1.1.
 - `DisablePersist*` ve `preExecutionImplementation` modelde var, MVP'de davranışsız.
 
 ## Alanlar
@@ -21,6 +23,7 @@ Process instance'ın beklediği kararlı durum. Instance her an tam olarak bir a
 {
   "name": "Review",
   "state": "Under Review",
+  "stage": "Approval",
   "isInitial": false,
   "isFinal": false,
   "isForSetState": true,
@@ -36,20 +39,30 @@ Process instance'ın beklediği kararlı durum. Instance her an tam olarak bir a
   "idleTimeout":      { "interval": "5 wdays", "type": "SetState", "target": "Escalated" },
   "sla": { "expected": "2 wdays", "warnAt": ["50%", "80%"], "breachAt": "100%", "calendar": "default" },
   "annotations": { "owner": "finance" },
-  "nestingLevel": 0
+  "nestingLevel": 0,
+  "subprocess": null
 }
+```
+Call Activity örneği (`subprocess` dolu; alanların açıklaması [Subprocess](subprocess.md)):
+```json
+{ "name": "CreditCheck", "state": "Checking", "stage": "Approval",
+  "subprocess": { "scheme": "CreditCheck", "version": "latest",
+                  "inputs": { "Amount": "Amount" }, "outputs": { "CreditResult": "CreditOk" },
+                  "onParentExit": "Terminate" } }
 ```
 
 ## Davranış notları
 - `isFinal` activity'ye gelinip auto transition ateşlenmezse status `Finalized`.
 - `isForSetState` olmadan `SetState` ile hedeflenemez; `SetActivity` bu bayrağı gerektirmez.
 - Exception handler bulunmazsa hata genel akışa düşer (bkz. [Process Instance](process-instance.md) status).
+- `stage` değişen geçişte `StageExited`/`StageEntered` event'i ve `StageStay` satırı üretilir (O-06); aynı stage içindeki geçişte üretilmez.
+- `subprocess` dolu activity'de instance child bitene kadar bekler; çıkış `Subprocess` trigger'lı transition ile (veya komut/timer ile erken çıkış → `onParentExit`).
 
 ## MVP durumu
-Tam kapsamda (preExecution ve DisablePersist* hariç).
+Tam kapsamda (preExecution, DisablePersist* ve `subprocess` davranışı hariç).
 
 ## İlişkili
-[Transition](transition.md) · [Action](action.md) · [SLA](sla.md) · [Timer](timer.md)
+[Transition](transition.md) · [Action](action.md) · [SLA](sla.md) · [Timer](timer.md) · [Stage](stage.md) · [Subprocess](subprocess.md)
 
 ---
 
@@ -61,7 +74,7 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). Bağımlıl�
 - **Girdi:** yok. `WorkDuration` (K-00) paralel yapılabilir; yoksa geçici `string` kullan, sonra değiştir.
 - **Çıktı:** `Core/Model/ActivityDefinition.cs`, `ActionReference.cs`, `ExceptionHandlerDefinition.cs`, `ActivityTimeoutDefinition.cs`, `SlaDefinition.cs`
 - **Adımlar:**
-  1. `sealed record ActivityDefinition(Name, State?, IsInitial, IsFinal, IsForSetState, IsAutoSchemeUpdate, Implementation: ImmutableArray<ActionReference>, PreExecutionImplementation, ExceptionsHandlers: ImmutableArray<ExceptionHandlerDefinition>, ExecutionTimeout?, IdleTimeout?, Sla?, Annotations: JsonElement?, NestingLevel: int = 0, DisablePersistState, DisablePersistParameters, DisablePersistTransitionHistory)`.
+  1. `sealed record ActivityDefinition(Name, State?, Stage: string? = null, IsInitial, IsFinal, IsForSetState, IsAutoSchemeUpdate, Implementation: ImmutableArray<ActionReference>, PreExecutionImplementation, ExceptionsHandlers: ImmutableArray<ExceptionHandlerDefinition>, ExecutionTimeout?, IdleTimeout?, Sla?, Annotations: JsonElement?, NestingLevel: int = 0, Subprocess: SubprocessDefinition? = null, DisablePersistState, DisablePersistParameters, DisablePersistTransitionHistory)`. `Stage` K-18'in, `Subprocess` SP-02'nin alanıdır; burada yalnız yer açılır (`SubprocessDefinition` SP-02'ye kadar yoksa alanı ekleme, `// TODO(SP-02)` bırak).
   2. `ActionReference(Order, Action: NamedReference, Mode: ActionMode = Inline, Retry: RetryPolicy?)`; `NamedReference(Name, Parameter: JsonElement?)`.
   3. `ExceptionHandlerDefinition(Order, Exceptions: ImmutableArray<string>, Type: ExceptionHandlerType, Target?, RetryCount?)`; `Matches(Exception ex)` — tam tip adı veya `*`.
   4. `ActivityTimeoutDefinition(Interval: WorkDuration, Type: SetActivity|SetState|Retry, Target?)`.

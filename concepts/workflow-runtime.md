@@ -36,12 +36,17 @@ Task<bool> UpdateSchemeIfObsoleteAsync(Guid processId, bool ignoreAutoSchemeUpda
 5. Condition seçimi: `Always` → sıralı `Action`/`Expression` → `Otherwise`.
 6. Kaynak activity için `ActivityStay.ExitedAt` + süreler yaz; bekleyen timer/SLA kayıtlarını sil; `ActivityExited` event.
 7. `Previous*` alanlarını güncelle, `CurrentActivity = To`, `CurrentActivityEnteredAt = now`; yeni `ActivityStay` aç; `ActivityEntered` event.
+7a. Stage değişiyorsa (`StageOf(from) != StageOf(to)`): açık `StageStay` kapat + `StageExited`, stage SLA timer'larını sil; yeni `StageStay` aç + `StageEntered`, hedef stage'in SLA eşiklerini kaydet; `CurrentStage*` güncelle. Aynı stage içinde hiçbir şey yapılmaz. (O-06)
+7b. Kaynak activity Call Activity ve trigger `Subprocess` değilse: `onParentExit` uygulanır (child'lar `Terminated` veya serbest). (SP-03, v1.1)
 8. Hedef `implementation[]` action'larını `order`'a göre çalıştır: `inline` → hemen; `outbox` → kuyruğa yaz. Exception → `exceptionsHandlers`.
+8a. Hedef Call Activity ise child record'u aynı transaction'da yarat (`inputs` kopyası); child'ın yürütmesi commit sonrası worker pool'da. (SP-03, v1.1)
 9. Hedef activity'nin timer'larını ve SLA eşiklerini kaydet.
 10. Persistent parametreler, transition history, outbox kayıtları, event'ler — **tek transaction**, `Version++`.
 11. Hedeften çıkan `Auto` transition var mı? Varsa 3–10'u zincirle (worker pool'da).
-12. Zincir bitti: final activity ise `Finalized`, değilse `Idled`; lease bırak.
-13. Herhangi bir adımda yakalanmamış hata: komut/timer çıkışı varsa `Error`, yoksa `Terminated`; `ProcessErrored`/`ProcessTerminated` event.
+12. Zincir bitti: final activity ise `Finalized`, değilse `Idled`; lease bırak. `Finalized` ise açık `StageStay` kapanır (O-06); child süreçse parent'a `SubprocessSignal` outbox kaydı (SP-03).
+13. Herhangi bir adımda yakalanmamış hata: komut/timer çıkışı varsa `Error`, yoksa `Terminated`; `ProcessErrored`/`ProcessTerminated` event. `Terminated` ise 12'deki stage kapanışı ve child sinyali (`Failed`) uygulanır.
+
+Trigger kaynakları: `Command` (çağıran), `Timer` (TimerWorker), `Auto` (zincir), `Subprocess` (OutboxWorker, `SubprocessSignal` item'ından; v1.1).
 
 ## Thread modeli
 - Komutlar çağıranın thread'inde; action'lar `async` + `CancellationToken`.
@@ -82,7 +87,7 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). Bu dosya Run
 - **Girdi:** K-12, P-08 (`IRuntimeNodeStore`).
 - **Çıktı:** `Runtime/WorkflowRuntime.cs` (boş gövde), `WorkflowEngineOptions.cs`, `Workers/BoundedWorkerPool.cs`, `Node/HeartbeatService.cs`, `DependencyInjection/ServiceCollectionExtensions.cs`
 - **Adımlar:**
-  1. `WorkflowEngineOptions`: `NodeId` (varsayılan `Environment.MachineName + ":" + Guid`), `Roles: NodeRoles` (flags: `Commands | Timers | Outbox | Sla`, varsayılan `All`), `DefaultExpressionEngine`, `AllowedExpressionEngines`, `Timers { BatchSize=50, PollInterval=1s, MaxPollInterval=30s, MissedThreshold=60s }`, `Outbox { BatchSize=50, PollInterval, DefaultRetry }`, `Workers { MaxConcurrency=8 }`, `Lease { Duration=2m, Heartbeat=30s }`, `AutoUpdateSchemeBeforeGetCommands=false`.
+  1. `WorkflowEngineOptions`: `NodeId` (varsayılan `Environment.MachineName + ":" + Guid`), `Roles: NodeRoles` (flags: `Commands | Timers | Outbox | Sla`, varsayılan `All`), `DefaultExpressionEngine`, `AllowedExpressionEngines`, `Timers { BatchSize=50, PollInterval=1s, MaxPollInterval=30s, MissedThreshold=60s }`, `Outbox { BatchSize=50, PollInterval, DefaultRetry }`, `Workers { MaxConcurrency=8 }`, `Lease { Duration=2m, Heartbeat=30s }`, `AutoUpdateSchemeBeforeGetCommands=false`, `Subprocess { MaxNestingLevel=5, AllowCallActivity=false }` (SP-02 validator okur; SP-03 varsayılanı `true` yapar).
   2. `BoundedWorkerPool`: `Channel<Func<CancellationToken,Task>>` bounded `MaxConcurrency`; `EnqueueAsync` (backpressure), N consumer task; hata loglanır, pool düşmez; `StopAsync` drenaj.
   3. `HeartbeatService : BackgroundService`: `IRuntimeNodeStore.Heartbeat(nodeId, roles, now)` her `Lease.Heartbeat`; `FindExpiredLeases` → R-05.
   4. `services.AddWorkflowEngine(Action<WorkflowEngineOptions>)` → runtime singleton, pool, hosted service'ler (role'e göre: `Timers` yoksa TimerWorker kaydedilmez vb.), `TimeProvider.System`. Zincir uzantıları: `.AddAction<T>()`, `.AddCondition<T>()`, `.AddRuleProvider<T>()`, `.AddExpressionEngine<T>()`, `.AddEventSink<T>()`.
@@ -90,10 +95,10 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). Bu dosya Run
 - **Kabul testi:** pool `MaxConcurrency=2` ile 10 iş, aynı anda ≤2 çalışır; `Roles=Commands` ile host'ta TimerWorker yok.
 
 ### [ ] R-03 · TransitionExecutor (geçiş algoritması)
-- **Girdi:** R-02, K-11, K-14, K-13, R-11, R-04 (`TimerRegistrar`), O-01 (`StayWriter`), O-02 (event sink), O-04 (`SlaScheduler`), P-09 (`IUnitOfWork`).
-- **Çıktı:** `Runtime/Execution/TransitionExecutor.cs`, `TriggerMatch.cs`, `ExecuteResult.cs`
+- **Girdi:** R-02, K-11, K-14, K-13, R-11, R-04 (`TimerRegistrar`), O-01 (`StayWriter`), O-02 (event sink), O-04 (`SlaScheduler`), P-09 (`IUnitOfWork`). O-06 (`StageStayWriter`) aynı dalgada yazılır; R-03 onu `IStageStayWriter` arayüzü üzerinden çağırır, O-06 bitmemişse no-op implementasyon.
+- **Çıktı:** `Runtime/Execution/TransitionExecutor.cs`, `TriggerMatch.cs`, `ExecuteResult.cs`, `IStageStayWriter.cs` (Abstractions)
 - **Adımlar (dosyadaki 13 adımın kod karşılığı):**
-  1. `TriggerMatch` — `Command(name)`, `Timer(name)`, `Auto()`.
+  1. `TriggerMatch` — `Command(name)`, `Timer(name)`, `Auto()`, `Subprocess(childId, SubprocessEvent)` (tip burada; üretimi SP-03).
   2. `ExecuteAsync(Guid processId, TriggerMatch trigger, string? identityId, IReadOnlyDictionary<string,(object value, bool persist)>? inputs, ct) : ExecuteResult`.
   3. Yükle (R-02). Status kontrolü: `!AcceptsCommands()` → `ProcessNotAcceptingException`. `Running` ve `LockedUntil > now` → `ConcurrencyException`.
   4. `IProcessStore.AcquireLeaseAsync(processId, expectedVersion, nodeId, until)` — `UPDATE … SET status=Running, locked_by, locked_until, version=version+1 WHERE process_id=@id AND version=@v` → 0 satır → `ConcurrencyException`.
@@ -102,14 +107,17 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). Bu dosya Run
   7. **Transaction başlat** (`IUnitOfWork.BeginAsync`).
   8. `StayWriter.CloseAsync(processId, now, exitedVia: t.Name, exitTrigger, identityId, calendar)` (süreleri hesaplar); `TimerRegistrar.DeleteForProcessAsync` (Transition|Sla|IdleTimeout); `ActivityExited` event (outbox sink aynı transaction).
   9. `instance.ApplyTransition(t, now)`; `StayWriter.OpenAsync(…, enteredVia: t.Name)`; `ActivityEntered` + `TransitionExecuted` event.
+  9a. `instance.StageChanged` ise `IStageStayWriter.OnTransitionAsync(instance, from, to, now, enteredVia, exitTrigger, identityId)` (O-06; algoritma 7a).
+  9b. Kaynak `IsCallActivity && trigger is not Subprocess` → `ICallActivityHooks.OnParentExitAsync` (SP-03'e kadar no-op; algoritma 7b).
   10. `ActionRunner.RunImplementationAsync(target)` (R-11; exception → R-06; R-07 timeout guard sarmalar).
+  10a. `target.IsCallActivity` → `ICallActivityHooks.StartChildAsync` (SP-03'e kadar no-op; MVP'de validator `SCH096` bu yola izin vermez).
   11. `TimerRegistrar.RegisterForActivityAsync(target)`; `SlaScheduler.ScheduleAsync(target)`; `IdleTimeout` varsa kaydı.
   12. `IProcessStore.UpdateAsync(record with {…}, parametersSnapshot, expectedVersion)`; `IHistoryStore.AppendTransitionAsync`; `IndexedParameterWriter` (P-04). **Commit.**
   13. Auto zincir: `GetOutgoing(target).Any(Auto)` → `TriggerMatch.Auto()` ile 6–12 tekrar (aynı çağrı içinde döngü; derinlik limiti `MaxAutoChainDepth=100` → aşılırsa hata).
-  14. `StatusResolver.AfterChain` → `Finalized`/`Idled`; `ProcessFinalized` event gerekiyorsa; `ReleaseLeaseAsync(status)`.
+  14. `StatusResolver.AfterChain` → `Finalized`/`Idled`; `ProcessFinalized` event gerekiyorsa; `Finalized` ise `IStageStayWriter.OnFinalAsync` (O-06); `ReleaseLeaseAsync(status)`.
   15. Herhangi bir adımda yakalanmamış exception → rollback (commit edilmemiş transaction), `StatusResolver.OnUnhandledError`, lease bırak, exception yukarı.
   16. Her geçiş `workflow.transition.duration_ms`.
-- **Kabul testi (Scenarios, InMemory):** tam `InvoiceApproval` akışı; auto zincir 3 adım tek çağrıda; condition exception → Error + rollback (parametre değişmemiş); eşzamanlı iki ExecuteCommand → biri `ConcurrencyException`; final → Finalized.
+- **Kabul testi (Scenarios, InMemory):** tam `InvoiceApproval` akışı; auto zincir 3 adım tek çağrıda; condition exception → Error + rollback (parametre değişmemiş); eşzamanlı iki ExecuteCommand → biri `ConcurrencyException`; final → Finalized; stage değişen geçişte `IStageStayWriter.OnTransitionAsync` bir kez, aynı stage içinde hiç çağrılmaz (NSubstitute).
 
 ### [ ] R-05 · Lease expiry ve yetim kurtarma
 - **Girdi:** R-01, R-15, P-02.

@@ -16,7 +16,8 @@ src/
   WorkflowEngine.Persistence.InMemory/
   WorkflowEngine.Persistence.PostgreSql/     # EF Core 10 + Npgsql; WorkflowDbContext, Configurations/, Migrations/
   WorkflowEngine.Runtime/              # WorkflowRuntime, TransitionExecutor, TimerWorker, SlaScheduler, OutboxWorker, HeartbeatService, DI extensions
-  WorkflowEngine.Observability/        # ActivityStay yazımı, event sink'ler, OTel metrikleri, sorgu API
+    Subprocess/                        # CallActivityStarter, SubprocessSignalHandler (v1.1)
+  WorkflowEngine.Observability/        # ActivityStay + StageStay yazımı, event sink'ler, OTel metrikleri, sorgu API
   WorkflowEngine.Expressions.NCalc/
   WorkflowEngine.Expressions.DynamicExpresso/
 tests/
@@ -72,7 +73,7 @@ Persistence.* ─┘                                            ▲
 ```
 
 ## Görev şablonu (her kavram dosyasında)
-Her görev şu başlıkları içerir: **Girdi** (hangi dosyalar/arayüzler hazır olmalı), **Çıktı** (hangi tipler/dosyalar üretilir), **Adımlar**, **Kabul testi**. Görev kimliği `K-nn` (Core), `P-nn` (Persistence), `R-nn` (Runtime), `O-nn` (Observability), `X-nn` (Expressions), `S-nn` (Scenarios).
+Her görev şu başlıkları içerir: **Girdi** (hangi dosyalar/arayüzler hazır olmalı), **Çıktı** (hangi tipler/dosyalar üretilir), **Adımlar**, **Kabul testi**. Görev kimliği `K-nn` (Core), `P-nn` (Persistence), `R-nn` (Runtime), `O-nn` (Observability), `X-nn` (Expressions), `T-nn` (Tenant), `SP-nn` (Subprocess), `S-nn` (Scenarios) — README karar #14.
 
 ## Görev durumu takibi (zorunlu)
 
@@ -97,6 +98,6 @@ Kurallar:
 7. Bir şey otomatik güncellenmez; `scripts/task-status.sh` (Dalga 0'da yazılır) `concepts/*.md` içindeki işaretleri tarayıp özet tablo basar ve `concepts/README.md` + `README.md §8` ilerleme sayılarını yeniden üretir. Her PR öncesi çalıştırılır; CI'da fark varsa build kırılır.
 
 ## İsimlendirme
-- Tipler İngilizce, referans terminolojisi: `SchemeDefinition`, `ActivityDefinition`, `TransitionDefinition`, `CommandDefinition`, `ParameterDefinition`, `ActorDefinition`, `TimerDefinition`, `ProcessInstance`, `WorkflowRuntime`.
-- Enum'lar: `ProcessStatus`, `TriggerType`, `TransitionClassifier`, `ConditionType`, `ConcatenationType`, `RestrictionType`, `ParameterPurpose`, `TimerType`, `ActionMode`, `ExceptionHandlerType`.
+- Tipler İngilizce, referans terminolojisi: `SchemeDefinition`, `StageDefinition`, `ActivityDefinition`, `TransitionDefinition`, `CommandDefinition`, `ParameterDefinition`, `ActorDefinition`, `TimerDefinition`, `SubprocessDefinition`, `ProcessInstance`, `WorkflowRuntime`.
+- Enum'lar: `ProcessStatus`, `TriggerType`, `TransitionClassifier`, `ConditionType`, `ConcatenationType`, `RestrictionType`, `ParameterPurpose`, `TimerType`, `ActionMode`, `ExceptionHandlerType`, `SubprocessEvent`, `ParentExitPolicy`.
 - Tablolar `Workflow*` ön ekiyle, snake_case sütunlar Postgres'te.

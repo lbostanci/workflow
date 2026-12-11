@@ -3,6 +3,7 @@
 Kabul testlerinin çoğu bu şemayı kullanır (K-09, K-10, R-09, R-03, S-02 …). Değiştirmek bir görevin parçası değilse değiştirme; değişiklik gerekirse `README.md §5`'e yaz.
 
 ## Akış
+Stage'ler: **Preparation** = Draft · **Approval** = Review, DirectorReview, Escalated (stage SLA 5 wdays, 80%) · **Closed** = Approved, Rejected.
 ```
 Draft ──Submit[Owner]──► Review ──Approve[Manager, Amount≤10000]──► Approved (final)
                            │  ──Approve[Manager, Otherwise]──► DirectorReview ──Approve[Director]──► Approved
@@ -26,12 +27,17 @@ Draft ──Submit[Owner]──► Review ──Approve[Manager, Amount≤10000]
 | Inline action | MarkEscalated |
 | Exception handler Retry | Review |
 | SLA yüzde eşikleri | Review 50%/80%, DirectorReview 80% |
+| Stage gruplaması, stage içi geçiş | Review → DirectorReview aynı stage (Approval); Draft → Review stage değişimi |
+| Stage SLA | Approval 5 wdays, 80% (Review → DirectorReview geçişi sıfırlamaz) |
+| Stage tekrar ziyareti (`VisitNo`) | Review → Revise → Draft → Submit → Review: Preparation ve Approval 2. ziyaret |
 | Aynı state birden çok activity | "Under Review" → Review ve DirectorReview |
 | isForSetState | Draft, Review, Escalated |
 | isAutoSchemeUpdate | Draft, Review |
 | Final activity'de action | Approved → PostToErp |
 | Indexed parameter | Amount, OwnerId |
 | Localization, Annotation, Designer bloğu | parse/ignore testi |
+
+Call Activity (bileşen alt süreç) bu şemada **yok**; MVP'de validator onu reddeder. v1.1'de SP-03 ayrı `samples/CreditCheck/scheme.json` ve bu şemanın `scheme.v2.json` varyantını ekler.
 
 ## Testlerde kullanılacak kimlikler
 - `u-owner` — OwnerId parametresi bu olur; yalnız Submit yapabilir.
