@@ -10,13 +10,14 @@ src/
     Model/                             # SchemeDefinition, ActivityDefinition, TransitionDefinition, ...
     Parsing/                           # JSON → model, SchemeValidator
     Execution/                         # TransitionSelector, ConditionEvaluatorPipeline, RestrictionEvaluator
-    Abstractions/                      # IWorkflowAction, IWorkflowCondition, IRuleProvider, IExpressionEvaluator, IWorkflowEventSink, IWorkCalendar
+    Abstractions/                      # IWorkflowAction, IWorkflowCondition, IRuleProvider, IExpressionEvaluator, IWorkflowEventSink, IWorkCalendar, ISubjectResolver
     Time/                              # DurationParser ("2 wdays"), WorkCalendar
-  WorkflowEngine.Persistence.Abstractions/   # ISchemeStore, IProcessStore, ITimerStore, IHistoryStore, IOutboxStore, ICalendarStore, IRuntimeNodeStore, IUnitOfWork
+  WorkflowEngine.Persistence.Abstractions/   # ISchemeStore, INamespaceGrantStore, IProcessStore, ITimerStore, IHistoryStore, IOutboxStore, ICalendarStore, IRuntimeNodeStore, IUnitOfWork
   WorkflowEngine.Persistence.InMemory/
   WorkflowEngine.Persistence.PostgreSql/     # EF Core 10 + Npgsql; WorkflowDbContext, Configurations/, Migrations/
   WorkflowEngine.Runtime/              # WorkflowRuntime, TransitionExecutor, TimerWorker, SlaScheduler, OutboxWorker, HeartbeatService, DI extensions
     Subprocess/                        # CallActivityStarter, SubprocessSignalHandler (v1.1)
+    Catalog/                           # SchemeCatalog, NamespaceAuthorizer (tasarım zamanı yetkisi)
   WorkflowEngine.Observability/        # ActivityStay + StageStay yazımı, event sink'ler, OTel metrikleri, sorgu API
   WorkflowEngine.Expressions.NCalc/
   WorkflowEngine.Expressions.DynamicExpresso/
@@ -39,7 +40,7 @@ samples/
 - Süreler: şemada string (`"2 wdays"`, `"30 s"`, `"1 d 3 h"`, `"3600000"` ms), modelde `WorkDuration` record. Parser `Core/Time/DurationParser`.
 - Async: tüm I/O `Task`, her imzada `CancellationToken ct` son parametre. `ConfigureAwait` kullanılmaz (kütüphane ama ASP.NET Core bağlamı yok).
 - DI: `Microsoft.Extensions.DependencyInjection.Abstractions`. Action/Condition/Rule/Evaluator sınıfları container'dan `IServiceProvider.GetRequiredKeyedService` ile ad üzerinden çözülür (keyed services).
-- Hatalar: `WorkflowException` tabanı; alt tipler `SchemeValidationException`, `ConcurrencyException`, `CommandNotAvailableException`, `ActivityNotFoundException`, `SchemeNotFoundException`, `ExpressionException`.
+- Hatalar: `WorkflowException` tabanı; alt tipler `SchemeValidationException`, `ConcurrencyException`, `CommandNotAvailableException`, `ActivityNotFoundException`, `SchemeNotFoundException`, `ExpressionException`, `NamespaceAccessDeniedException`, `InvalidNamespacePatternException`.
 - Loglama: `Microsoft.Extensions.Logging`, `LoggerMessage` source generator. Mesajlarda daima `ProcessId`, `SchemeCode`.
 - Metrik: `System.Diagnostics.Metrics`, meter adı `WorkflowEngine`.
 - Test: xUnit + FluentAssertions + NSubstitute. Postgres için Testcontainers. Her görevde "Kabul testi" bölümündeki testler yazılmadan görev bitmez.
@@ -73,7 +74,7 @@ Persistence.* ─┘                                            ▲
 ```
 
 ## Görev şablonu (her kavram dosyasında)
-Her görev şu başlıkları içerir: **Girdi** (hangi dosyalar/arayüzler hazır olmalı), **Çıktı** (hangi tipler/dosyalar üretilir), **Adımlar**, **Kabul testi**. Görev kimliği `K-nn` (Core), `P-nn` (Persistence), `R-nn` (Runtime), `O-nn` (Observability), `X-nn` (Expressions), `T-nn` (Tenant), `SP-nn` (Subprocess), `S-nn` (Scenarios) — README karar #14.
+Her görev şu başlıkları içerir: **Girdi** (hangi dosyalar/arayüzler hazır olmalı), **Çıktı** (hangi tipler/dosyalar üretilir), **Adımlar**, **Kabul testi**. Görev kimliği `K-nn` (Core), `P-nn` (Persistence), `R-nn` (Runtime), `O-nn` (Observability), `X-nn` (Expressions), `T-nn` (Tenant), `SP-nn` (Subprocess), `N-nn` (Namespace), `S-nn` (Scenarios) — README karar #14.
 
 ## Görev durumu takibi (zorunlu)
 
@@ -98,6 +99,6 @@ Kurallar:
 7. Bir şey otomatik güncellenmez; `scripts/task-status.sh` (Dalga 0'da yazılır) `concepts/*.md` içindeki işaretleri tarayıp özet tablo basar ve `concepts/README.md` + `README.md §8` ilerleme sayılarını yeniden üretir. Her PR öncesi çalıştırılır; CI'da fark varsa build kırılır.
 
 ## İsimlendirme
-- Tipler İngilizce, referans terminolojisi: `SchemeDefinition`, `StageDefinition`, `ActivityDefinition`, `TransitionDefinition`, `CommandDefinition`, `ParameterDefinition`, `ActorDefinition`, `TimerDefinition`, `SubprocessDefinition`, `ProcessInstance`, `WorkflowRuntime`.
-- Enum'lar: `ProcessStatus`, `TriggerType`, `TransitionClassifier`, `ConditionType`, `ConcatenationType`, `RestrictionType`, `ParameterPurpose`, `TimerType`, `ActionMode`, `ExceptionHandlerType`, `SubprocessEvent`, `ParentExitPolicy`.
+- Tipler İngilizce, referans terminolojisi: `SchemeDefinition`, `SchemeRef`, `NamespacePattern`, `NamespaceGrant`, `WorkflowPrincipal`, `StageDefinition`, `ActivityDefinition`, `TransitionDefinition`, `CommandDefinition`, `ParameterDefinition`, `ActorDefinition`, `TimerDefinition`, `SubprocessDefinition`, `ProcessInstance`, `WorkflowRuntime`.
+- Enum'lar: `ProcessStatus`, `TriggerType`, `TransitionClassifier`, `ConditionType`, `ConcatenationType`, `RestrictionType`, `ParameterPurpose`, `TimerType`, `ActionMode`, `ExceptionHandlerType`, `SubprocessEvent`, `ParentExitPolicy`, `SchemeVisibility`, `NamespacePermission` (flags), `SubjectType`.
 - Tablolar `Workflow*` ön ekiyle, snake_case sütunlar Postgres'te.

@@ -10,6 +10,7 @@ NEO sürümünde: logical (TenantId sütunu), physical (tenant başına DB/şema
 - `tenantId` (nullable) **ilk günden** tüm tablolarda: scheme, instance, indexed parameter, history, stay, timer, outbox, calendar.
 - MVP'de **yalnız taşınır**; filtreleme/izolasyon davranışı yok. Amaç: ileride migration yazmamak.
 - v2: `ITenantContext` ile sorgu filtresi, tenant başına şema kataloğu, tenant başına expression izin listesi ve takvim.
+- Tenant ile [Namespace](namespace.md) farklı eksenler: tenant **veri izolasyonu** (müşteri), namespace **sahiplik ve tasarım yetkisi** (servis/departman). Grant'larda `tenantId` taşınır; `null` tüm tenant'lar demektir.
 - Physical tenancy (tenant başına DB) hedef değil; gerekirse uygulama ayrı runtime kurar.
 
 ## Alanlar
@@ -21,7 +22,7 @@ new CreateInstanceParams("InvoiceApproval", processId) { TenantId = "acme" }
 Sütun var, davranış yok.
 
 ## İlişkili
-[Scheme](scheme.md) · [Process Instance](process-instance.md) · [Persistence](persistence.md) · [Expression](expression.md)
+[Scheme](scheme.md) · [Namespace](namespace.md) · [Process Instance](process-instance.md) · [Persistence](persistence.md) · [Expression](expression.md)
 
 ---
 

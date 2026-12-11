@@ -36,7 +36,7 @@ Activity üzerinde `subprocess` bloğu:
 ```
 | Alan | Anlam |
 |---|---|
-| `scheme` | Çağrılan şemanın `code`'u. Aynı tenant'ta (veya tenant'sız) kayıtlı olmalı. |
+| `scheme` | Çağrılan şemanın tam adı `namespace/code`; namespace yoksa çağıranın namespace'i varsayılır (`SchemeRef.WithDefaultNamespace`). Aynı tenant'ta (veya tenant'sız) kayıtlı ve çağırana **görünür** olmalı (`visibility`, `SCH097`; bkz. [Namespace](namespace.md)). |
 | `version` | `"latest"` → child yaratılırken o anki güncel versiyon sabitlenir; int → o versiyon. Çalışan child parent'ın şema göçünden etkilenmez. |
 | `inputs` | `childParam: parentParam` ad eşlemesi. Child'ın Persistence parametrelerine kopyalanır. `"*": "*"` tüm Persistence parametrelerini aynı adla kopyalar. |
 | `outputs` | `parentParam: childParam`. Child tamamlandığında parent'a kopyalanır; parent'ın `Subprocess` transition condition'ları bu değerleri okur. |
@@ -66,7 +66,7 @@ Transition trigger'ı:
 SP-01 ve SP-02 MVP'de; SP-03 v1.1; SP-04 v2.
 
 ## İlişkili
-[Stage](stage.md) · [Activity](activity.md) · [Transition](transition.md) · [Process Instance](process-instance.md) · [Scheme](scheme.md) · [Action](action.md)
+[Stage](stage.md) · [Namespace](namespace.md) · [Activity](activity.md) · [Transition](transition.md) · [Process Instance](process-instance.md) · [Scheme](scheme.md) · [Action](action.md)
 
 ---
 
@@ -84,12 +84,12 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md).
 - **Girdi:** K-01, K-02, K-04, K-09, K-10.
 - **Çıktı:** `Core/Model/SubprocessDefinition.cs`; `ActivityDefinition.Subprocess`, `TriggerDefinition.SubprocessEvent`, K-10'a yeni kurallar.
 - **Adımlar:**
-  1. `sealed record SubprocessDefinition(Scheme, Version: SchemeVersionRef, Inputs: ImmutableDictionary<string,string>, Outputs: ImmutableDictionary<string,string>, OnParentExit: ParentExitPolicy = Terminate)`; `SchemeVersionRef` = `Latest` | `Pinned(int)` (JSON'da `"latest"` veya int; converter K-09'a).
+  1. `sealed record SubprocessDefinition(Scheme: SchemeRef, Version: SchemeVersionRef, Inputs: ImmutableDictionary<string,string>, Outputs: ImmutableDictionary<string,string>, OnParentExit: ParentExitPolicy = Terminate)`; `Scheme` JSON'da string, parse sırasında `SchemeRef.Parse(...).WithDefaultNamespace(scheme.Namespace)` (N-01); `SchemeVersionRef` = `Latest` | `Pinned(int)` (JSON'da `"latest"` veya int; converter K-09'a).
   2. `ActivityDefinition.Subprocess: SubprocessDefinition?`; yardımcı `IsCallActivity`.
   3. `TriggerType`'a `Subprocess`; `TriggerDefinition.SubprocessEvent: SubprocessEvent?`; `SubprocessEvent { Completed, Failed }`; `ParentExitPolicy { Terminate, Detach }`.
   4. Validator kuralları (K-10'a eklenir; `Func<string, SchemeDefinition?> schemeLookup` kancası, `SCH015`'teki `calendarExists` ile aynı desen):
      - `SCH091` çağrı grafı döngüsüz (A→B→A yasak; `schemeLookup` ile güncel versiyonlar üzerinden).
-     - `SCH092` `subprocess.scheme` kayıtlı bir şema kodu.
+     - `SCH092` `subprocess.scheme` kayıtlı bir şema (`SchemeRef` ile, aynı tenant); `SCH097` (N-01) hedef çağırana görünür.
      - `SCH093` `inputs` değerleri parent `parameters`'ta, anahtarları child şemasının `parameters`'ında; `outputs` tersi. `"*"` yalnız `inputs`'ta.
      - `SCH094` `Subprocess` trigger'lı transition'ın `from`'u call activity.
      - `SCH095` her call activity'den en az bir `Subprocess/Completed` transition çıkar.

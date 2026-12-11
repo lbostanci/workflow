@@ -1,5 +1,7 @@
 {
+  "namespace": "finance.invoicing",
   "code": "InvoiceApproval",
+  "visibility": "private",
   "version": 1,
   "defaultCalendar": "default",
   "tenantId": null,

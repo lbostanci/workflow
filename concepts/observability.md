@@ -28,9 +28,9 @@ public interface IWorkflowEventSink
     Task PublishAsync(WorkflowEvent e, CancellationToken ct);
 }
 ```
-Event'ler: `ProcessCreated`, `ActivityEntered`, `ActivityExited` (süreler dahil), `StageEntered`, `StageExited` (süreler dahil; O-06), `TransitionExecuted`, `CommandRejected`, `ProcessFinalized`, `ProcessErrored`, `ProcessTerminated`, `TimerScheduled`, `TimerFired`, `TimerMissed`, `SlaWarning`, `SlaBreached`, `SlaRecovered` (payload'da `stage` dolu ise stage SLA'sı), `OutboxItemFailed`, `LeaseExpired`; v1.1 (SP-03): `SubprocessStarted`, `SubprocessCompleted`, `SubprocessFailed`, `SubprocessErrored`.
+Event'ler: `ProcessCreated`, `ActivityEntered`, `ActivityExited` (süreler dahil), `StageEntered`, `StageExited` (süreler dahil; O-06), `TransitionExecuted`, `CommandRejected`, `ProcessFinalized`, `ProcessErrored`, `ProcessTerminated`, `TimerScheduled`, `TimerFired`, `TimerMissed`, `SlaWarning`, `SlaBreached`, `SlaRecovered` (payload'da `stage` dolu ise stage SLA'sı), `OutboxItemFailed`, `LeaseExpired`, `SchemeAccessDenied` (katalog yetki reddi, N-03; `processId = Guid.Empty`); v1.1 (SP-03): `SubprocessStarted`, `SubprocessCompleted`, `SubprocessFailed`, `SubprocessErrored`.
 
-Ortak zarf: `eventId, type, occurredAt, processId, rootProcessId, parentProcessId, schemeCode, schemeVersion, tenantId, activityName, stageName, sequence, payload`. `rootProcessId == processId` ve `parentProcessId == null` kök süreçte; `stageName` stage'siz activity'de null.
+Ortak zarf: `eventId, type, occurredAt, processId, rootProcessId, parentProcessId, schemeCode, schemeVersion, tenantId, activityName, stageName, sequence, payload`. `schemeCode` **tam ad** (`namespace/code`); `rootProcessId == processId` ve `parentProcessId == null` kök süreçte; `stageName` stage'siz activity'de null.
 
 Sink'ler:
 | Sink | Garanti | Kullanım |
@@ -51,6 +51,9 @@ Metrikler (`System.Diagnostics.Metrics`):
 | `workflow.transition.duration_ms` | histogram | scheme, transition |
 | `workflow.timer.lag_seconds` | histogram | node |
 | `workflow.outbox.pending` / `failed` | gauge | node |
+| `workflow.catalog.denied_total` | counter | permission, namespace (N-03) |
+
+Metrik etiketi `scheme` her yerde tam addır (`namespace/code`).
 
 Sorgu API (runtime üzerinde, ileride HTTP'de aynen):
 ```csharp

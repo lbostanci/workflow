@@ -11,6 +11,7 @@ Ortak kurallar [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md)'de; yapım sı
 | Kavram | Dosya | Tek cümle | Görevler (durum) |
 |---|---|---|---|
 | Scheme | [scheme.md](scheme.md) | Sürecin JSON tanımı; versiyonlanır | [ ] K-04, [ ] K-09, [ ] K-10 |
+| Namespace | [namespace.md](namespace.md) | `namespace/code` kimliği; wildcard grant'larla tasarım zamanı yetkisi | [ ] N-01, [ ] N-02, [ ] N-03 |
 | Stage | [stage.md](stage.md) | Activity'lerin üstünde gruplama; raporlama ve stage SLA | [ ] K-18, [ ] O-06 |
 | Activity | [activity.md](activity.md) | Sürecin beklediği kararlı adım | [ ] K-01, [ ] R-06, [ ] R-07 |
 | Transition | [transition.md](transition.md) | İki activity arasındaki yönlü geçiş | [ ] K-02, [ ] K-11, [ ] K-13 |

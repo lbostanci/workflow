@@ -11,6 +11,7 @@
 
 ## Biz ne yapıyoruz
 - Aynı çift. `IRuleProvider` DI'dan çözülür; birden fazla provider kayıtlı olabilir, rule adı ile eşleştirilir.
+- Bu dosya **çalışma zamanı** yetkisidir (komutu kim yürütür). Şema kataloğu üzerindeki **tasarım zamanı** yetkisi (kim yeni akış ekler, kim günceller) ayrı: [Namespace](namespace.md), `ISubjectResolver` + grant tablosu.
 - Actor parametresi JSON nesnesi.
 - Impersonation alanları modelde, davranış MVP dışı.
 
