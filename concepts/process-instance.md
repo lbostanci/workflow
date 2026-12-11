@@ -12,7 +12,7 @@ Bir şemanın çalışan tek kopyası. Kendi mevcut activity'si, parametreleri, 
 
 ## Biz ne yapıyoruz
 - Aynı alanlar ve aynı status makinesi.
-- Eklenen: `Version` (optimistic concurrency), `LockedBy` / `LockedUntil` (lease), `SchemeVersion` (int), `CurrentActivityEnteredAt`, `CurrentStage` / `CurrentStageEnteredAt` ([Stage](stage.md)), `NestingLevel` ([Subprocess](subprocess.md); `RootProcessId`/`ParentProcessId` referansta da var).
+- Eklenen: `Version` (optimistic concurrency), `LockedBy` / `LockedUntil` (lease), `SchemeVersion` (SemVer, `SchemeVersion` tipi; bkz. [Versioning](versioning.md)), `CurrentActivityEnteredAt`, `CurrentStage` / `CurrentStageEnteredAt` ([Stage](stage.md)), `NestingLevel` ([Subprocess](subprocess.md); `RootProcessId`/`ParentProcessId` referansta da var).
 
 ## Status makinesi
 | Status | Anlamı | Komut/timer kabul eder? |
@@ -54,7 +54,7 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md).
 - **Çıktı:** `Runtime/Model/ProcessInstance.cs`, `ProcessStatus.cs`, `ProcessInstanceRecord.cs` (DB satırı), `ProcessInstanceLoader.cs`
 - **Adımlar:**
   1. `ProcessInstanceRecord` — tablo sütunlarıyla bire bir (dosyadaki tablo). `sealed record`, `with` ile güncellenir.
-  2. `ProcessInstance` (çalışma nesnesi): `Record`, `Scheme: SchemeDefinition`, `Parameters: ParameterBag`, `CurrentActivity: ActivityDefinition`, türetilmiş `CurrentState`, yürütme bağlamı (`ExecutedActivity`, `ExecutedTransition`, `CurrentCommand`, `ExecutedTimer`, `IdentityId`, `ImpersonatedIdentityId`), `IsSchemeObsolete`.
+  2. `ProcessInstance` (çalışma nesnesi): `Record`, `Scheme: SchemeDefinition`, `Parameters: ParameterBag`, `CurrentActivity: ActivityDefinition`, türetilmiş `CurrentState`, yürütme bağlamı (`ExecutedActivity`, `ExecutedTransition`, `CurrentCommand`, `ExecutedTimer`, `IdentityId`, `ImpersonatedIdentityId`), `IsSchemeInactive` (instance'ın `schemeId`'si pasif veya süpersede edilmiş).
   3. `ProcessStatus { Initialized, Running, Idled, Finalized, Terminated, Error }` + yardımcılar: `AcceptsCommands()` (Initialized, Idled, Error), `CanResume()` (Finalized, Terminated, Error, Idled).
   4. `ProcessInstanceLoader.LoadAsync(processId, ct)`: `IProcessStore.Get` → `ISchemeStore.GetById(record.SchemeId)` (cache) → `ParameterBag` jsonb'den → `ProcessInstance`. Yoksa `ProcessNotFoundException`.
   5. `ApplyTransition(TransitionDefinition t, DateTimeOffset now)`: `Previous*` alanlarını classifier'a göre doldur (`Direct` → `*ForDirect`, `Reverse` → `*ForReverse`, her durumda `PreviousActivity/State`), `CurrentActivityName = t.To`, `CurrentActivityEnteredAt = now`; `Scheme.StageOf(t.To)?.Name != CurrentStage` ise `CurrentStage` güncellenir ve `CurrentStageEnteredAt = now` (aynı stage'de kalınırsa dokunulmaz). Türetilmiş `StageChanged` bayrağı O-06'ya döner.

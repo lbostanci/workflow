@@ -8,7 +8,7 @@
 - API: `CreateInstanceAsync`, `GetAvailableCommandsAsync`, `ExecuteCommandAsync`, `SetStateAsync`, `SetActivityWith/WithoutExecutionAsync`, `ResumeAsync`, `GetProcessStatusAsync`, `GetCurrentActivityNameAsync`, `GetCurrentStateNameAsync`, `SetSchemeIsObsoleteAsync`, `UpdateSchemeIfObsoleteAsync`, `PreExecuteAsync`.
 
 ## Biz ne yapıyoruz
-- **Stateless**: bellekte yalnız şema cache'i (`schemeId` immutable → invalidation yok; `SchemeRef → güncel schemeId` kısa TTL).
+- **Stateless**: bellekte yalnız şema cache'i (`schemeId` immutable → invalidation yok; `SchemeRef → aktif versiyon listesi` kısa TTL, `SchemeResolver` içinde; bkz. [Versioning](versioning.md)).
 - Her node aynı kodu çalıştırır; ölçekleme = node sayısı.
 - Çoklu node koordinasyonu çekirdekte: `Version`, lease, SKIP LOCKED, heartbeat tablosu.
 - Aynı API yüzeyi + gözlemlenebilirlik sorguları (bkz. [Observability](observability.md)).
@@ -24,10 +24,9 @@ Task<ExecuteResult> ResumeAsync(ResumeParams p, CancellationToken ct);
 Task<ProcessStatus> GetProcessStatusAsync(Guid processId, CancellationToken ct);
 Task<string> GetCurrentActivityNameAsync(Guid processId, CancellationToken ct);
 Task<string> GetCurrentStateNameAsync(Guid processId, CancellationToken ct);
-Task SetSchemeIsObsoleteAsync(string schemeCode, CancellationToken ct);   // yetki kontrolsüz; host SchemeCatalog kullanır
-Task<bool> UpdateSchemeIfObsoleteAsync(Guid processId, bool ignoreAutoSchemeUpdate, CancellationToken ct);
+Task<bool> UpdateSchemeIfInactiveAsync(Guid processId, bool ignoreAutoSchemeUpdate, bool ignoreMajor, CancellationToken ct);
 ```
-`schemeCode` parametreleri tam ad alır: `"finance.invoicing/InvoiceApproval"` (`SchemeRef.Parse`); namespace'siz değer kök namespace demektir. Şema kataloğu işlemleri (kaydet, güncelle, eskit, listele, grant) **`SchemeCatalog`** üzerinden ve yetki kontrolüyle yapılır; bkz. [Namespace](namespace.md).
+`schemeCode` parametreleri tam ad alır: `"finance.invoicing/InvoiceApproval"` (`SchemeRef.Parse`); namespace'siz değer kök namespace demektir. `CreateInstanceParams.SchemeVersion` bir versiyon desenidir (`"1.*"`, yoksa `"*"`), en yüksek aktif versiyona çözülür ([Versioning](versioning.md)). Şema kataloğu işlemleri (kaydet, üzerine yaz, aktif/pasif yap, listele, grant) **`SchemeCatalog`** üzerinden ve yetki kontrolüyle yapılır; runtime'da `SetSchemeIsObsolete` karşılığı **yok**; bkz. [Namespace](namespace.md).
 
 ## Geçiş yürütme algoritması
 1. Instance yükle. Status `Finalized`/`Terminated` → reddet. `Running` + geçerli lease → `ConcurrencyException`.
@@ -127,17 +126,17 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). Bu dosya Run
 - **Adımlar:** Heartbeat döngüsünde `IProcessStore.FindExpiredLeasesAsync(now, limit)`; her biri için `StatusResolver.OnLeaseExpired` → `Error`/`Terminated`, lease temizle, `LeaseExpired` event. (v2: `IProcessRestorer` ile politika.)
 - **Kabul testi:** `LockedUntil` geçmiş `Running` kayıt → bir turda Error; event yayınlandı.
 
-### [ ] R-17 · Scheme obsolete ve instance göçü
-- **Girdi:** P-01, R-02, K-10.
-- **Çıktı:** `WorkflowRuntime.SetSchemeIsObsoleteAsync`, `UpdateSchemeIfObsoleteAsync`, `SchemeMigrator.cs`
+### [ ] R-17 · Pasif şemadan instance göçü
+- **Girdi:** P-01, R-02, K-10, V-02 (`SchemeResolver`).
+- **Çıktı:** `WorkflowRuntime.UpdateSchemeIfInactiveAsync`, `SchemeMigrator.cs`
 - **Adımlar:**
-  1. `SetSchemeIsObsoleteAsync(code)`: `SchemeRef.Parse(code)` → `ISchemeStore.SetObsoleteAsync(ref)` (en güncel hariç tüm versiyonlar); cache invalidate `ref → latest`. Yetkili yüzey `SchemeCatalog.SetObsoleteAsync` (N-03) bu metodu sarar.
-  2. `UpdateSchemeIfObsoleteAsync(processId, ignoreAutoSchemeUpdate=false)`: instance yükle; `IsSchemeObsolete` değilse `false`; `!ignore && !CurrentActivity.IsAutoSchemeUpdate` → `false`; yeni şema `GetLatestByRef`; **uyumluluk kontrolü**: mevcut activity adı yeni şemada var mı (yoksa `SchemeMigrationException`); `record with { SchemeId, SchemeVersion }` versiyonlu update; aktif timer'ları yeni şemaya göre yeniden kaydet (adı olmayanları sil). `true`.
+  1. Pasifleştirme runtime'da **yok**; `SchemeCatalog.SetActiveAsync` (V-02) yapar, `SchemeResolver.Invalidate(ref)` çağırır.
+  2. `UpdateSchemeIfInactiveAsync(processId, ignoreAutoSchemeUpdate=false, ignoreMajor=false)`: instance yükle; `IsSchemeInactive` değilse (schemeId aktif ve süpersede edilmemiş) `false`; `!ignore && !CurrentActivity.IsAutoSchemeUpdate` → `false`; hedef `SchemeResolver.ResolveAsync(ref, ignoreMajor ? "*" : $"{SchemeVersion.Major}.*")` (yoksa `SchemeResolutionException`); hedef `schemeId` aynıysa `false`; **uyumluluk kontrolü**: mevcut activity adı hedefte var mı (yoksa `SchemeMigrationException`); `record with { SchemeId, SchemeVersion }` versiyonlu update; aktif timer'ları yeni şemaya göre yeniden kaydet (adı olmayanları sil). `true`.
   3. `GetAvailableCommandsAsync` başında `AutoUpdateSchemeBeforeGetCommands` ise çağır.
-- **Kabul testi:** v1'de Review'de bekleyen instance, v2 kaydedilip v1 obsolete → `UpdateSchemeIfObsolete` → `SchemeVersion=2`; Review silinmiş v3 → exception.
+- **Kabul testi:** `1.0.0`'da Review'de bekleyen instance; `1.1.0` aktif, `1.0.0` pasif → `UpdateSchemeIfInactive` → `SchemeVersion = 1.1.0`; `2.0.0` tek aktifken `ignoreMajor=false` → `SchemeResolutionException`, `ignoreMajor=true` → `2.0.0`; Review silinmiş hedef → `SchemeMigrationException`; `1.0.0` üzerine yazılmış (süpersede) → aynı versiyon adlı yeni kayda göç.
 
 ### [ ] R-18 · WorkflowRuntime fasadı ve sorgu metotları
-- **Girdi:** R-03, R-08, R-09, R-16, R-17, O-05.
+- **Girdi:** R-03, R-08, R-09, R-16, R-17, O-05, V-02 (`SchemeResolver`).
 - **Çıktı:** `Runtime/WorkflowRuntime.cs` tamamı
-- **Adımlar:** `CreateInstanceAsync(CreateInstanceParams{SchemeCode, ProcessId, TenantId?, IdentityId?, Persistent/Temporary params})` → `SchemeRef.Parse(SchemeCode)` → latest scheme (namespace yetkisi kontrol edilmez; Execute kapsam dışı, karar #23), record `Initialized`, stay aç (`EnteredVia=Create`), initial activity implementation + auto zincir (R-03 ile `TriggerMatch.Auto()` yolundan), `ProcessCreated` event. `GetProcessStatusAsync`, `GetCurrentActivityNameAsync`, `GetCurrentStateNameAsync` (`IProcessStore.GetHeader` — hafif sorgu). Observability sorguları O-05'e delegasyon. `SetPersistentParameterAsync(processId, name, value)` versiyonlu.
+- **Adımlar:** `CreateInstanceAsync(CreateInstanceParams{SchemeCode, SchemeVersion = "*", ProcessId, TenantId?, IdentityId?, Persistent/Temporary params})` → `SchemeRef.Parse(SchemeCode)`, `VersionPattern.Parse(SchemeVersion)` → `SchemeResolver.ResolveAsync` (en yüksek aktif eşleşme; yoksa `SchemeResolutionException`; namespace yetkisi kontrol edilmez; Execute kapsam dışı, karar #23), record `Initialized`, stay aç (`EnteredVia=Create`), initial activity implementation + auto zincir (R-03 ile `TriggerMatch.Auto()` yolundan), `ProcessCreated` event. `GetProcessStatusAsync`, `GetCurrentActivityNameAsync`, `GetCurrentStateNameAsync` (`IProcessStore.GetHeader` — hafif sorgu). Observability sorguları O-05'e delegasyon. `SetPersistentParameterAsync(processId, name, value)` versiyonlu.
 - **Kabul testi:** `samples/InvoiceApproval` uçtan uca; `Initialized` → ilk komut → `Idled`.

@@ -27,7 +27,7 @@ Activity üzerinde `subprocess` bloğu:
   "name": "CreditCheck", "state": "Checking", "stage": "Approval",
   "subprocess": {
     "scheme": "CreditCheck",
-    "version": "latest",
+    "version": "1.1.*",
     "inputs":  { "Amount": "Amount", "CustomerId": "OwnerId" },
     "outputs": { "CreditResult": "CreditOk" },
     "onParentExit": "Terminate"
@@ -37,7 +37,7 @@ Activity üzerinde `subprocess` bloğu:
 | Alan | Anlam |
 |---|---|
 | `scheme` | Çağrılan şemanın tam adı `namespace/code`; namespace yoksa çağıranın namespace'i varsayılır (`SchemeRef.WithDefaultNamespace`). Aynı tenant'ta (veya tenant'sız) kayıtlı ve çağırana **görünür** olmalı (`visibility`, `SCH097`; bkz. [Namespace](namespace.md)). |
-| `version` | `"latest"` → child yaratılırken o anki güncel versiyon sabitlenir; int → o versiyon. Çalışan child parent'ın şema göçünden etkilenmez. |
+| `version` | Versiyon deseni: `"1.1.3"` sabit, `"1.1.*"` / `"1.*"` / `"*"` desene uyan **en yüksek aktif** versiyon; yoksa `"*"`. Child yaratılırken çözülür ve `schemeId` sabitlenir; sonradan aktif küme değişse çalışan child etkilenmez. Pasif versiyon sabit desende bile seçilmez. Bkz. [Versioning](versioning.md). |
 | `inputs` | `childParam: parentParam` ad eşlemesi. Child'ın Persistence parametrelerine kopyalanır. `"*": "*"` tüm Persistence parametrelerini aynı adla kopyalar. |
 | `outputs` | `parentParam: childParam`. Child tamamlandığında parent'a kopyalanır; parent'ın `Subprocess` transition condition'ları bu değerleri okur. |
 | `onParentExit` | Parent child bitmeden bu activity'den çıkarsa: `Terminate` (varsayılan) child `Terminated` olur; `Detach` child yaşar, sinyali yok sayılır. |
@@ -55,18 +55,18 @@ Transition trigger'ı:
 
 ## Davranış — Call Activity yaşam döngüsü (SP-03)
 1. Parent call activity'ye girer; `implementation[]` action'ları normal çalışır.
-2. Aynı transaction'da child `ProcessInstanceRecord` yaratılır: `ParentProcessId = parent`, `RootProcessId = parent.RootProcessId`, `NestingLevel = parent.NestingLevel + 1`, `SchemeId` = çözülmüş versiyon, `inputs` kopyalanır, `Status = Initialized`. `NestingLevel > MaxNestingLevel (5)` → `SubprocessDepthException`.
+2. Aynı transaction'da child `ProcessInstanceRecord` yaratılır: `ParentProcessId = parent`, `RootProcessId = parent.RootProcessId`, `NestingLevel = parent.NestingLevel + 1`, `SchemeId` = `SchemeResolver.ResolveAsync(scheme, version)` (en yüksek aktif eşleşme; yoksa `SchemeResolutionException` → parent `Error`, `SubprocessResolutionFailed` event), `inputs` kopyalanır, `Status = Initialized`. `NestingLevel > MaxNestingLevel (5)` → `SubprocessDepthException`.
 3. Commit sonrası child'ın initial zinciri worker pool'da `TriggerMatch.Auto()` ile koşar (R-18 `CreateInstance` yolu).
 4. Child `Finalized`/`Terminated` olunca (`StatusResolver`), child'ın final transaction'ında `IOutboxStore.Enqueue(kind: SubprocessSignal, payload: { parentId, childId, event })`.
 5. `OutboxWorker` sinyali `TransitionExecutor.ExecuteAsync(parentId, TriggerMatch.Subprocess(childId, event))` ile işler: parent hâlâ call activity'de ve `CurrentActivityEnteredAt` child'ın `CreatedAt`'inden eski değilse `outputs` parent'a yazılır, transition seçimi normal algoritmayla yapılır. Değilse sinyal `Done` + log.
 6. Parent call activity'den başka yolla çıkarsa (komut, timer, SetState, Terminate) `onParentExit` uygulanır; `Terminate` child için `ProcessTerminated` event (`reason: ParentExited`), child'ın açık stay'leri kapanır, timer'ları silinir.
-7. `UpdateSchemeIfObsolete` parent'ı taşırken child'lara dokunmaz.
+7. `UpdateSchemeIfInactive` parent'ı taşırken child'lara dokunmaz.
 
 ## MVP durumu
 SP-01 ve SP-02 MVP'de; SP-03 v1.1; SP-04 v2.
 
 ## İlişkili
-[Stage](stage.md) · [Namespace](namespace.md) · [Activity](activity.md) · [Transition](transition.md) · [Process Instance](process-instance.md) · [Scheme](scheme.md) · [Action](action.md)
+[Stage](stage.md) · [Namespace](namespace.md) · [Versioning](versioning.md) · [Activity](activity.md) · [Transition](transition.md) · [Process Instance](process-instance.md) · [Scheme](scheme.md) · [Action](action.md)
 
 ---
 
@@ -84,22 +84,22 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md).
 - **Girdi:** K-01, K-02, K-04, K-09, K-10.
 - **Çıktı:** `Core/Model/SubprocessDefinition.cs`; `ActivityDefinition.Subprocess`, `TriggerDefinition.SubprocessEvent`, K-10'a yeni kurallar.
 - **Adımlar:**
-  1. `sealed record SubprocessDefinition(Scheme: SchemeRef, Version: SchemeVersionRef, Inputs: ImmutableDictionary<string,string>, Outputs: ImmutableDictionary<string,string>, OnParentExit: ParentExitPolicy = Terminate)`; `Scheme` JSON'da string, parse sırasında `SchemeRef.Parse(...).WithDefaultNamespace(scheme.Namespace)` (N-01); `SchemeVersionRef` = `Latest` | `Pinned(int)` (JSON'da `"latest"` veya int; converter K-09'a).
+  1. `sealed record SubprocessDefinition(Scheme: SchemeRef, Version: VersionPattern, Inputs: ImmutableDictionary<string,string>, Outputs: ImmutableDictionary<string,string>, OnParentExit: ParentExitPolicy = Terminate)`; `Scheme` JSON'da string, parse sırasında `SchemeRef.Parse(...).WithDefaultNamespace(scheme.Namespace)` (N-01); `Version` V-01'in `VersionPattern`'ı (JSON'da `"1.1.*"` gibi string, yoksa `"*"`; converter V-01'den).
   2. `ActivityDefinition.Subprocess: SubprocessDefinition?`; yardımcı `IsCallActivity`.
   3. `TriggerType`'a `Subprocess`; `TriggerDefinition.SubprocessEvent: SubprocessEvent?`; `SubprocessEvent { Completed, Failed }`; `ParentExitPolicy { Terminate, Detach }`.
   4. Validator kuralları (K-10'a eklenir; `Func<string, SchemeDefinition?> schemeLookup` kancası, `SCH015`'teki `calendarExists` ile aynı desen):
-     - `SCH091` çağrı grafı döngüsüz (A→B→A yasak; `schemeLookup` ile güncel versiyonlar üzerinden).
-     - `SCH092` `subprocess.scheme` kayıtlı bir şema (`SchemeRef` ile, aynı tenant); `SCH097` (N-01) hedef çağırana görünür.
-     - `SCH093` `inputs` değerleri parent `parameters`'ta, anahtarları child şemasının `parameters`'ında; `outputs` tersi. `"*"` yalnız `inputs`'ta.
+     - `SCH091` çağrı grafı döngüsüz (A→B→A yasak; `schemeLookup` ile desene çözülen aktif versiyonlar üzerinden).
+     - `SCH092` `subprocess.scheme` + `version` desenine uyan en az bir **aktif** şema versiyonu var (`SchemeRef` ile, aynı tenant); `SCH097` (N-01) hedef çağırana görünür; `SCH098` (V-01) desen `*` ise uyarı. `schemeLookup` kancası `Func<SchemeRef, VersionPattern, SchemeDefinition?>` imzasına genişler.
+     - `SCH093` `inputs` değerleri parent `parameters`'ta, anahtarları child şemasının `parameters`'ında; `outputs` tersi. `"*"` yalnız `inputs`'ta. Kontrol `MappingValidator.Check(SubprocessDefinition, SchemeDefinition child) : IReadOnlyList<string>` olarak ayrı statik fonksiyonda; V-02 `ImpactChecker` aynı fonksiyonu başka bir child versiyonuna karşı çağırır.
      - `SCH094` `Subprocess` trigger'lı transition'ın `from`'u call activity.
      - `SCH095` her call activity'den en az bir `Subprocess/Completed` transition çıkar.
      - `SCH096` `AllowCallActivity=false` iken call activity içeren şema reddedilir (**MVP'de varsayılan false**; SP-03 kaldırır).
   5. `samples/InvoiceApproval/scheme.json` değişmez; test şemaları `tests/Core.Tests/Validation/CallActivity/*.json`.
-- **Kabul testi:** her kural için pozitif/negatif şema; `version: "latest"` ve `version: 3` round-trip; `SCH091` için A→B→A ikilisi.
+- **Kabul testi:** her kural için pozitif/negatif şema; `version: "1.1.*"` ve `version: "1.1.3"` round-trip, `version` yok → `"*"`; `SCH092` pasif tek eşleşme → hata; `SCH091` için A→B→A ikilisi.
 
 ### [ ] SP-03 · Call Activity yaşam döngüsü <span>(v1.1)</span>
-- **Girdi:** SP-02, R-03, R-11, R-12 (`OutboxWorker`), R-15 (`StatusResolver`), R-16, R-18, O-02, O-06.
-- **Çıktı:** `Runtime/Subprocess/CallActivityStarter.cs`, `SubprocessSignalHandler.cs`, `TriggerMatch.Subprocess(childId, SubprocessEvent)`, `OutboxItemKind.SubprocessSignal`, event'ler `SubprocessStarted` / `SubprocessCompleted` / `SubprocessFailed` / `SubprocessErrored` (parent'ta), `ProcessTerminated.reason = ParentExited` (child'ta), `WorkflowQueries.GetProcessTreeAsync(rootProcessId)`, `samples/CreditCheck/scheme.json` + `samples/InvoiceApproval` içine call activity'li varyant `scheme.v2.json`.
+- **Girdi:** SP-02, V-02 (`SchemeResolver`), R-03, R-11, R-12 (`OutboxWorker`), R-15 (`StatusResolver`), R-16, R-18, O-02, O-06.
+- **Çıktı:** `Runtime/Subprocess/CallActivityStarter.cs`, `SubprocessSignalHandler.cs`, `TriggerMatch.Subprocess(childId, SubprocessEvent)`, `OutboxItemKind.SubprocessSignal`, event'ler `SubprocessStarted` / `SubprocessCompleted` / `SubprocessFailed` / `SubprocessErrored` / `SubprocessResolutionFailed` (parent'ta), `ProcessTerminated.reason = ParentExited` (child'ta), `WorkflowQueries.GetProcessTreeAsync(rootProcessId)`, `samples/CreditCheck/scheme.json` + `samples/InvoiceApproval` içine call activity'li varyant `scheme.v2.json`.
 - **Adımlar:** yukarıdaki "Davranış" bölümünün 1–7 maddeleri birebir. Ek olarak:
   1. `WorkflowEngineOptions.Subprocess { MaxNestingLevel = 5, AllowCallActivity = true }`.
   2. `TransitionExecutor` adım 10 sonrası: `target.IsCallActivity` → `CallActivityStarter.StartAsync` (aynı uow). Adım 8 öncesi: kaynak activity call activity ve trigger `Subprocess` değilse → `onParentExit` uygulanır.

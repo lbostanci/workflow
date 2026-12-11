@@ -46,7 +46,7 @@ Process instance'ın beklediği kararlı durum. Instance her an tam olarak bir a
 Call Activity örneği (`subprocess` dolu; alanların açıklaması [Subprocess](subprocess.md)):
 ```json
 { "name": "CreditCheck", "state": "Checking", "stage": "Approval",
-  "subprocess": { "scheme": "CreditCheck", "version": "latest",
+  "subprocess": { "scheme": "CreditCheck", "version": "1.1.*",
                   "inputs": { "Amount": "Amount" }, "outputs": { "CreditResult": "CreditOk" },
                   "onParentExit": "Terminate" } }
 ```

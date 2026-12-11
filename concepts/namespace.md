@@ -7,7 +7,7 @@ Her şemanın (akış veya bileşen) ait olduğu hiyerarşik ad alanı: `finance
 Namespace yok. `SchemeCode` düz string; şema kataloğu üzerinde yetki kavramı yok, uygulama korur.
 
 ## Biz ne yapıyoruz (karar #22, #23)
-- Şemaya `namespace` alanı; `code` kısa kalır. Tam ad `finance.invoicing/InvoiceApproval`. Benzersizlik `(tenantId, namespace, code, version)`.
+- Şemaya `namespace` alanı; `code` kısa kalır. Tam ad `finance.invoicing/InvoiceApproval`. Benzersizlik `(tenantId, namespace, code, version)` (`version` SemVer, süpersede edilmiş kayıtlar hariç; bkz. [Versioning](versioning.md)).
 - Namespace'ler **kayıt tablosu gerektirmez**: şemaların `namespace` değerlerinden türetilir. Meta tablo (`displayName`, açıklama) v2.
 - Yetki **grant** tablosunda: `(desen, özne, izinler)`. Desenler wildcard destekler (aşağıda). Deny-by-default.
 - Özne = servis / departman / rol / kimlik. Login olan kullanıcı → host `ISubjectResolver` ile `WorkflowPrincipal`'a çevirir; motor kimlik doğrulamaz.
@@ -43,14 +43,14 @@ Grant:
 ```
 WorkflowPrincipal(IdentityId, Services: [], Departments: [], Roles: [], TenantId?)
 NamespaceGrant(Id, Pattern, SubjectType: Service|Department|Role|Identity, Subject, Permissions: flags, TenantId?, GrantedBy, GrantedAt)
-NamespacePermission { Read = 1, Create = 2, Update = 4, Obsolete = 8, Manage = 16 }
+NamespacePermission { Read = 1, Create = 2, Update = 4, Activate = 8, Manage = 16 }
 ```
 | İzin | Ne yapar |
 |---|---|
 | `Read` | Katalogda listeleme, şema okuma |
 | `Create` | Desende **yeni `code`** kaydetme (ilk versiyon) |
-| `Update` | Var olan `code`'a yeni versiyon |
-| `Obsolete` | `SetSchemeIsObsolete` |
+| `Update` | Var olan `code`'a yeni versiyon veya mevcut versiyonun üzerine yazma |
+| `Activate` | Versiyonu aktif/pasif yapma (`SetActiveAsync`; etki kontrolü ve `force` dahil) |
 | `Manage` | Desende grant verme/alma; verilen izin verenin iznini aşamaz |
 
 Karar: `Allowed(principal, ns, perm)` = grant'lar içinde `pattern.Matches(ns)` **ve** özne principal'ın özne kümesinde (`Service ∈ Services`, `Department ∈ Departments`, `Role ∈ Roles`, `Identity == IdentityId`) **ve** `perm ∈ Permissions` **ve** `tenantId` eşleşir (grant'ta `null` = tüm tenant'lar). Hiçbiri yoksa **ret**. Deny grant'ı yok (basitlik); daraltma gerekiyorsa desen daraltılır.
@@ -68,9 +68,11 @@ public interface INamespaceAuthorizer                   // motor implement eder,
 }
 public sealed class SchemeCatalog                       // tek public yüzey
 {
-    Task<SchemeDefinition> SaveAsync(SchemeDefinition s, WorkflowPrincipal p, CancellationToken ct);   // yeni code → Create, var → Update
-    Task SetObsoleteAsync(SchemeRef r, WorkflowPrincipal p, CancellationToken ct);                       // Obsolete
-    Task<SchemeDefinition?> GetAsync(SchemeRef r, WorkflowPrincipal p, CancellationToken ct);           // Read
+    Task<SchemeDefinition> SaveAsync(SchemeDefinition s, WorkflowPrincipal p, SaveOptions o, CancellationToken ct); // yeni code → Create, var → Update; pasif doğar (V-02)
+    Task<ImpactReport> SetActiveAsync(SchemeRef r, SchemeVersion v, bool active, WorkflowPrincipal p, bool force, CancellationToken ct); // Activate (V-02)
+    Task<SchemeVersion> SuggestNextVersionAsync(SchemeRef r, WorkflowPrincipal p, CancellationToken ct); // Read (V-02)
+    Task<IReadOnlyList<ImpactFinding>> WhoUsesAsync(SchemeRef r, SchemeVersion? v, WorkflowPrincipal p, CancellationToken ct); // Read (V-02)
+    Task<SchemeDefinition?> GetAsync(SchemeRef r, VersionPattern v, WorkflowPrincipal p, CancellationToken ct); // Read; en yüksek aktif eşleşme
     Task<IReadOnlyList<SchemeHeader>> ListAsync(WorkflowPrincipal p, string? pattern, CancellationToken ct); // Read ile süzülmüş
     Task GrantAsync(NamespaceGrant g, WorkflowPrincipal p, CancellationToken ct);                       // Manage
     Task RevokeAsync(Guid grantId, WorkflowPrincipal p, CancellationToken ct);                          // Manage
@@ -89,7 +91,7 @@ Yetkisiz çağrı → `NamespaceAccessDeniedException(ns, perm, identityId)` + `
 Tam kapsamda (N-01, N-02, N-03). Meta tablo, `Execute` izni, deny grant'ı v2.
 
 ## İlişkili
-[Scheme](scheme.md) · [Subprocess](subprocess.md) · [Tenant](tenant.md) · [Actor / Rule](actor-rule.md) · [Persistence](persistence.md) · [Observability](observability.md)
+[Scheme](scheme.md) · [Versioning](versioning.md) · [Subprocess](subprocess.md) · [Tenant](tenant.md) · [Actor / Rule](actor-rule.md) · [Persistence](persistence.md) · [Observability](observability.md)
 
 ---
 
@@ -109,22 +111,22 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). N-01 bağım
   6. K-09 parser: `namespace` yoksa `""`, `visibility` yoksa `Private`; `definitionHash`'e ikisi de girer.
 - **Kabul testi:** tablo testi — yukarıdaki eşleme tablosunun her satırı; `finance.*.eu` ve `fin*` → exception; `SchemeRef.Parse("a.b/C").ToString() == "a.b/C"`; `Parse("C").Namespace == ""`; `IsVisibleFrom` 4 kombinasyon.
 
-### [ ] N-02 · Grant modeli ve `INamespaceGrantStore`
-- **Girdi:** N-01, P-00.
+### [ ] N-02 · Grant modeli, `INamespaceGrantStore` ve `ISchemeStore` versiyon anahtarları
+- **Girdi:** N-01, V-01, P-00.
 - **Çıktı:** Abstractions'ta `NamespaceGrant`, `NamespacePermission`, `SubjectType`, `WorkflowPrincipal`, `INamespaceGrantStore`; P-10 ve P-11'de implementasyon; `workflow_namespace_grant` tablosu.
 - **Adımlar:**
   1. Tipler yukarıdaki "Yetki modeli" bölümü birebir. `WorkflowPrincipal.Subjects` türetilmiş: `(Service, s)…`, `(Department, d)…`, `(Role, r)…`, `(Identity, IdentityId)`.
   2. `INamespaceGrantStore { AddAsync(grant); RemoveAsync(id); ListForSubjectsAsync(IReadOnlyCollection<(SubjectType, string)> subjects, tenantId?) : IReadOnlyList<NamespaceGrant>; ListByPatternAsync(pattern, tenantId?); }`.
   3. Tablo (P-11): `workflow_namespace_grant(id uuid pk, pattern text, subject_type smallint, subject text, permissions int, tenant_id text null, granted_by text, granted_at timestamptz)`; unique `(pattern, subject_type, subject, coalesce(tenant_id,''))`; index `(subject_type, subject)`.
-  4. `ISchemeStore` anahtarları `SchemeRef` olur: `GetLatestByRefAsync(SchemeRef, tenantId?)`, `ListVersionsAsync(SchemeRef)`, `SetObsoleteAsync(SchemeRef, keepLatest)`, `ListHeadersAsync(namespacePrefix?, tenantId?) : IReadOnlyList<SchemeHeader(Ref, Version, IsObsolete, Visibility)>`. `workflow_scheme`'e `namespace text not null default ''`, `visibility smallint`; unique `(namespace, code, version)`; index `(namespace)`.
-- **Kabul testi:** sözleşme testleri (InMemory + Postgres): aynı `(pattern, subject)` ikinci kez → unique hatası; `ListForSubjects` yalnız verilen öznelerin grant'larını döner; `ISchemeStore` aynı `code` farklı `namespace` iki ayrı şema.
+  4. `ISchemeStore` anahtarları `SchemeRef` + `SchemeVersion` olur (V-01): `GetByRefAsync(SchemeRef, SchemeVersion, tenantId?)` (süpersede edilmemiş kayıt), `ListVersionsAsync(SchemeRef, tenantId?, onlyActive) : IReadOnlyList<SchemeHeader(SchemeId, Ref, Version, IsActive, Visibility, SupersededBy)>`, `SetActiveAsync(schemeId, bool)`, `SupersedeAsync(oldSchemeId, newSchemeId)`, `FindReferrersAsync(SchemeRef target, tenantId?) : IReadOnlyList<SchemeHeader>` (aktif, süpersede edilmemiş, call activity'si `target`'a işaret eden şemalar), `ListHeadersAsync(namespacePrefix?, tenantId?)`. `GetLatestByRef` ve `SetObsolete` **yok**; "en yüksek aktif" seçimi store'da değil `SchemeResolver`'da (V-02). `workflow_scheme`'e `namespace text not null default ''`, `visibility smallint`, `version text`, `version_major/minor/patch int`, `is_active bool`, `superseded_by uuid null`; unique `(namespace, code, version, coalesce(tenant_id,'')) where superseded_by is null`; index `(namespace)`. `FindReferrersAsync` Postgres'te `definition` jsonb üzerinde `@>` sorgusu veya ayrı `workflow_scheme_ref(scheme_id, target_namespace, target_code)` yardımcı tablosu — P-11 seçer, sözleşme testi ikisine de uyar.
+- **Kabul testi:** sözleşme testleri (InMemory + Postgres): aynı `(pattern, subject)` ikinci kez → unique hatası; `ListForSubjects` yalnız verilen öznelerin grant'larını döner; `ISchemeStore` aynı `code` farklı `namespace` iki ayrı şema; aynı `(ref, version)` ikinci kayıt → unique hatası, `SupersedeAsync` sonrası aynı versiyon yeniden kaydedilebilir; `ListVersionsAsync(onlyActive: true)` pasif ve süpersede edilmişleri dışlar; `FindReferrersAsync` yalnız aktif referans vereni döner.
 
 ### [ ] N-03 · `NamespaceAuthorizer` ve `SchemeCatalog`
 - **Girdi:** N-02, P-01, K-10, O-02 (event sink), R-01 (DI).
 - **Çıktı:** `Runtime/Catalog/NamespaceAuthorizer.cs`, `SchemeCatalog.cs`, `ISubjectResolver.cs` (Abstractions), `NamespaceAccessDeniedException`, `SchemeAccessDeniedEvent`.
 - **Adımlar:**
   1. `NamespaceAuthorizer : INamespaceAuthorizer`: `ListForSubjectsAsync(p.Subjects, p.TenantId)` → `Any(g => NamespacePattern.Parse(g.Pattern).Matches(ns) && g.Permissions.HasFlag(perm) && (g.TenantId is null || g.TenantId == p.TenantId))`. Grant listesi principal başına çağrı içinde bir kez çekilir (cache yok; MVP).
-  2. `SchemeCatalog.SaveAsync`: `ISchemeStore.GetLatestByRefAsync` → yok ise `Create`, var ise `Update` kontrolü; geçerse `SchemeValidator` (K-10, `schemeLookup` ve `calendarExists` kancalarıyla) → `ISchemeStore.SaveAsync`. `SetObsoleteAsync` → `Obsolete`. `GetAsync` → `Read`. `ListAsync(p, pattern?)`: `AllowedPatternsAsync(p, Read)` ile `ListHeadersAsync` sonucunu süz; `pattern` verilmişse ek süzgeç.
+  2. `SchemeCatalog.SaveAsync`: `ISchemeStore.ListVersionsAsync(ref)` boş ise `Create`, değilse `Update` kontrolü; geçerse `SchemeValidator` (K-10, `schemeLookup` ve `calendarExists` kancalarıyla) → `ISchemeStore.SaveAsync` (pasif). Versiyon çakışması, üzerine yazma, etki kontrolü ve `SetActiveAsync` V-02'de eklenir; N-03 `SaveAsync`'i `(ref, version)` varsa `SchemeVersionExistsException` fırlatacak şekilde bırakır. `GetAsync(ref, pattern)` → `Read`, çözüm `SchemeResolver` gelene kadar `ListVersionsAsync(onlyActive) + VersionPattern.SelectHighest`. `ListAsync(p, pattern?)`: `AllowedPatternsAsync(p, Read)` ile `ListHeadersAsync` sonucunu süz; `pattern` verilmişse ek süzgeç.
   3. `GrantAsync(g, p)`: `IsAllowed(p, g.Pattern'ın kökü, Manage)` — `g.Pattern` `x.*` ise kök `x`; `"*"` ise yalnız `"*"` üzerinde `Manage` olan verebilir; verilen `Permissions ⊆` verenin o desendeki izinleri (aşamaz). `RevokeAsync` aynı kural.
   4. Ret: `NamespaceAccessDeniedException` + `SchemeAccessDeniedEvent(identityId, ns, perm)` (`processId` yok; event zarfında `processId = Guid.Empty`, `schemeCode` tam ad).
   5. `ISubjectResolver` yalnız arayüz; host implement eder. `services.AddWorkflowEngine(...).AddSubjectResolver<T>()`. Yoksa `SchemeCatalog` çağrıları `InvalidOperationException` ("no ISubjectResolver registered") — sessiz izin yok.

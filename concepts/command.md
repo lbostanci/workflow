@@ -56,7 +56,7 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md).
 - **Çıktı:** `Runtime/Commands/WorkflowCommand.cs`, `WorkflowRuntime.GetAvailableCommandsAsync`
 - **Adımlar:**
   1. `WorkflowCommand` — `ProcessId`, `Name`, `Definition`, `Parameters` (dict), `SetParameter(name, value, persist=false)`, `Validate()` (required kontrolü).
-  2. `GetAvailableCommandsAsync(processId, identityId, ct)`: instance yükle; status `Finalized/Terminated` → boş; `IsSchemeObsolete && AutoUpdateBeforeGetCommands` → `UpdateSchemeIfObsolete`; outgoing Command-trigger transition'ları al; `RestrictionEvaluator` ile filtrele; benzersiz command adlarına indir; `WorkflowCommand` listesi döndür.
+  2. `GetAvailableCommandsAsync(processId, identityId, ct)`: instance yükle; status `Finalized/Terminated` → boş; `IsSchemeInactive && AutoUpdateBeforeGetCommands` → `UpdateSchemeIfInactive`; outgoing Command-trigger transition'ları al; `RestrictionEvaluator` ile filtrele; benzersiz command adlarına indir; `WorkflowCommand` listesi döndür.
   3. Condition **değerlendirilmez** (referansla uyumlu: komut listesi yetkiye göredir, koşula göre değil).
 - **Kabul testi:** Manager → `Approve` görür; başkası görmez; `Finalized` → boş.
 

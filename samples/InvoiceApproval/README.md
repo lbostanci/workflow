@@ -37,8 +37,9 @@ Draft ──Submit[Owner]──► Review ──Approve[Manager, Amount≤10000]
 | Indexed parameter | Amount, OwnerId |
 | Localization, Annotation, Designer bloğu | parse/ignore testi |
 | Namespace, visibility | `finance.invoicing/InvoiceApproval`, `private`; `SchemeRef` round-trip |
+| Versiyon, aktiflik | `"1.0.0"`, `isActive: true`; `SchemeVersion` round-trip; V-02 testleri bu şemayı `1.0.0` aktif, `1.0.1` pasif (save-as) ve `1.1.0` aktif kopyalarıyla çoğaltır; `CreateInstance("1.*")` → `1.1.0` |
 
-Namespace yetkisi (N-03) testleri bu şemayı şu grant'larla kullanır: `("finance.*", Department, "finance", Read|Create|Update|Obsolete|Manage)` ve `("procurement.*", Service, "procurement", Read|Create|Update)`. Kimlikler: `u-finance` (Departments=["finance"]), `u-proc` (Services=["procurement"]), `u-nobody`. `ISubjectResolver` test implementasyonu `FakeSubjectResolver.cs`.
+Namespace yetkisi (N-03) testleri bu şemayı şu grant'larla kullanır: `("finance.*", Department, "finance", Read|Create|Update|Activate|Manage)` ve `("procurement.*", Service, "procurement", Read|Create|Update)`. Kimlikler: `u-finance` (Departments=["finance"]), `u-proc` (Services=["procurement"]), `u-nobody`. `ISubjectResolver` test implementasyonu `FakeSubjectResolver.cs`.
 
 Call Activity (bileşen alt süreç) bu şemada **yok**; MVP'de validator onu reddeder. v1.1'de SP-03 ayrı `samples/CreditCheck/scheme.json` ve bu şemanın `scheme.v2.json` varyantını ekler.
 
