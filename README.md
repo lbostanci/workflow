@@ -4,7 +4,7 @@
 > Kavram tanımları ve **görev listeleri** için: [concepts/README.md](concepts/README.md) (her kavram ayrı dosya, her dosyanın sonunda "Görevler")
 > Proje yapısı ve kodlama kuralları: [PROJECT-STRUCTURE.md](PROJECT-STRUCTURE.md)
 > Yapım sırası ve paralellik: bu dosya §8
-> Son güncelleme: 2026-12-11
+> Son güncelleme: 2026-12-17
 
 ---
 
@@ -14,7 +14,7 @@ Genel amaçlı, .NET'e gömülü (embedded library) bir iş akışı motoru. Ref
 [Optimajet Workflow Engine .NET](https://docs.workflowengine.io/) — "aynısının daha iyisi" hedefleniyor.
 Referansın ücretli sunduğu çoklu-sunucu çalışması, gözlemlenebilirlik ve outbox deseni çekirdeğe alınıyor.
 
-**Durum:** Kavram modeli dondu, görev listeleri yazıldı. Kod yazılmadı. 2026-12-11: Stage katmanı, Call Activity (bileşen alt süreç), Namespace + tasarım zamanı yetkisi ve SemVer versiyonlama + aktif versiyon kümesi + etki kontrolü tasarımı eklendi (karar #19–#25; `concepts/stage.md`, `concepts/subprocess.md`, `concepts/namespace.md`, `concepts/versioning.md`). Sonraki adım: §8'deki Dalga 0'dan başla.
+**Durum:** Kavram modeli dondu, görev listeleri yazıldı. Kod yazılmadı. 2026-12-11: Stage katmanı, Call Activity (bileşen alt süreç), Namespace + tasarım zamanı yetkisi ve SemVer versiyonlama + aktif versiyon kümesi + etki kontrolü tasarımı eklendi (karar #19–#25; `concepts/stage.md`, `concepts/subprocess.md`, `concepts/namespace.md`, `concepts/versioning.md`). 2026-12-17: Değişiklik paketi, değişiklik bağlamı, geçiş (release) ve ortamlar arası zip export/import tasarımı eklendi (karar #26–#28; `concepts/change-package.md`). Sonraki adım: §8'deki Dalga 0'dan başla.
 
 ---
 
@@ -35,7 +35,7 @@ Referansın ücretli sunduğu çoklu-sunucu çalışması, gözlemlenebilirlik v
 | 11 | SLA tanımı ve eşik timer'ları MVP'de → **Work Calendar da MVP'de** (bağımlılık) | 2026-10-22 |
 | 12 | Transition'da en az bir condition yoksa validator **hata** verir (referans sessizce ateşlemiyor) | 2026-10-22 |
 | 13 | Node rol ayrımı (`NodeRoles: Commands | Timers | Outbox | Sla`) MVP'ye alındı; motor ayrı worker host olarak ölçeklenebilir | 2026-11-03 |
-| 14 | Görev kimlikleri: `K` Core, `P` Persistence, `R` Runtime, `O` Observability, `X` Expressions, `T` Tenant, `SP` Subprocess, `N` Namespace (#23), `V` Versioning (#24), `S` Scenarios | 2026-11-03 |
+| 14 | Görev kimlikleri: `K` Core, `P` Persistence, `R` Runtime, `O` Observability, `X` Expressions, `T` Tenant, `SP` Subprocess, `N` Namespace (#23), `V` Versioning (#24), `E` Change Package / Export-Import (#26), `S` Scenarios | 2026-11-03 |
 | 15 | Persistence transaction'ı **ambient** `IUnitOfWork` (`AsyncLocal`) ile; store'lar parametre almaz | 2026-11-03 |
 | 16 | Fork içeren şema MVP'de validator hatası (`SCH090`); sessiz yok sayma yok | 2026-11-03 |
 | 17 | Platform **.NET 10 LTS**, C# 14 | 2026-11-03 |
@@ -47,6 +47,9 @@ Referansın ücretli sunduğu çoklu-sunucu çalışması, gözlemlenebilirlik v
 | 23 | **Tasarım zamanı yetkisi** namespace grant'larıyla: `(desen, özne: servis/departman/rol/kimlik, izinler: Read/Create/Update/Activate/Manage — `Activate` #25 ile `Obsolete`'in yerini aldı)`, wildcard yalnız son segmentte (`finance.*`), deny-by-default, tek yüzey `SchemeCatalog`, host `ISubjectResolver` ile login kullanıcıyı özneye çevirir. `Execute` kapsam dışı (v2). Görev öneki `N` | 2026-12-11 |
 | 24 | **SemVer versiyonlama**: `version: "1.1.3"` yazar verir, `isObsolete` yerine `isActive`; aynı `namespace/code` altında **birden fazla aktif** versiyon olabilir; her referans (`subprocess.version`, `CreateInstance`, göç) wildcard desen (`1.1.*`, `1.*`, `*`; yalnız sondan) verir ve **kullanım anında** en yüksek aktif versiyona çözülür; yeni kayıt **pasif doğar**; üzerine yazma yeni `schemeId` + `supersededBy`. Görev öneki `V` (`concepts/versioning.md`) | 2026-12-11 |
 | 25 | **Etki kontrolü**: aktif kümeyi veya aktif tanımı değiştiren her işlem (`SetActive`, üzerine yazma) referans veren aktif parent'ları tarar; çözümlemesi boşa düşen veya `inputs/outputs` eşlemesi kırılan parent → işlem durur, `force` ile geçilir ve audit event'i üretilir. "Save as": `SuggestNextVersion` (patch+1), mevcut versiyon adı → onay (`SchemeVersionExistsException`) → validasyon + etki raporu → vazgeçilebilir | 2026-12-11 |
+| 26 | **Değişiklik paketi** (`ChangeNumber`, ortam içinde benzersiz): değişiklikler seçilen şema versiyonları/takvimler olarak pakette toplanır; `Open → Sealed`; export yalnız mühürlü paketten, içerik mühürdeki hash'le uyuşmalı; her export revizyon kaydı, zip saklanır. Import iki adım (plan → uygula), tek transaction, versiyonlar pasif gelir, hedefte aynı numaralı `Imported` paket oluşur. Motor servis + format verir, HTTP/ekran host'un. Görev öneki `E` (`concepts/change-package.md`) | 2026-12-17 |
+| 27 | **Değişiklik bağlamı**: süreç bir paket/geçiş numarasıyla açılırsa çözümleme önce paketin öğelerine bakar (pasif olsa da kullanılır), yoksa varsayılan; child'lar bağlamı miras alır; kaydetme de bağlamla yapılır (`SaveOptions.Context`, pakete otomatik öğe). Yalnız `AllowChangeContext=true` ortamlarda; prod kapalı. İki paket aynı şemada yan yana çalışır | 2026-12-17 |
+| 28 | **Geçiş (release)**: aynı takvimde prod'a gidecek mühürlü paketler entegrasyonda birleştirilir; aynı `namespace/code` için farklı versiyon = çakışma, çözülmeden mühür yok ve geçiş bağlamı o şema için hata verir; çözüm "birini seç" ya da yerel birleştirme paketi. Geçiş zip'i yalnız etkin öğeleri taşır; prod'da **toplu aktifleştirme** tek etki kontrolü (`CheckBatch`) + "bağımlılığı pasif" kuralı | 2026-12-17 |
 
 ---
 
@@ -55,6 +58,7 @@ Referansın ücretli sunduğu çoklu-sunucu çalışması, gözlemlenebilirlik v
 ### 3.1 Model
 - Scheme (JSON, `namespace`, `code`, `visibility`, `schemeId`, `version` SemVer, `isActive`, `definitionHash`, `stages[]`); tam ad `namespace/code`; versiyon desenleri `1.1.*` ile en yüksek aktif versiyona çözülür; `SchemeCatalog` save / save-as / aktif-pasif akışları etki kontrollü (karar #24, #25)
 - Namespace grant: `(pattern, subjectType, subject, permissions, tenantId)` — şema kataloğu yetkisi; `SchemeCatalog` tek yüzey, `ISubjectResolver` host'tan (karar #22, #23)
+- Değişiklik paketi / geçiş: `ChangePackage(changeNumber, items, Open|Sealed, origin)`, `Release(releaseNumber, packages, resolutions)`, `ChangeContext` ile test ortamında paket versiyonlarıyla çalıştırma, zip export/import geçmişi, toplu aktifleştirme; `ChangePackageService` tek yüzey (karar #26–#28)
 - Stage: `name`, `order`, `displayName`, `sla`, `annotations` — activity gruplaması; davranışsız, gözlemlenebilirlik için (karar #19)
 - Activity: `name`, `state`, `stage`, `isInitial`, `isFinal`, `isForSetState`, `isAutoSchemeUpdate`, `implementation[]`, `exceptionsHandlers[]`, `executionTimeout`, `idleTimeout`, `sla`, `annotations`, `subprocess` (Call Activity; model MVP, davranış v1.1)
 - Transition: `from`, `to`, `classifier`, `trigger` (Command / Auto / Timer / Subprocess), `conditions[]` (+And/Or), `restrictions[]` (+And/Or), `annotations`
@@ -91,7 +95,7 @@ Referansın ücretli sunduğu çoklu-sunucu çalışması, gözlemlenebilirlik v
 - SLA eşikleri timer tablosunu kullanır; durumu değiştirmez, yalnız event üretir (IdleTimeout'tan farkı bu)
 
 ### 3.4 Persistence
-- Arayüzler: `ISchemeStore` (anahtar `SchemeRef`), `INamespaceGrantStore`, `IProcessStore`, `ITimerStore`, `IHistoryStore`, `IOutboxStore`, `ICalendarStore`
+- Arayüzler: `ISchemeStore` (anahtar `SchemeRef` + `SchemeVersion`), `INamespaceGrantStore`, `IChangePackageStore`, `IReleaseStore`, `IPackageBlobStore`, `IProcessStore`, `ITimerStore`, `IHistoryStore`, `IOutboxStore`, `ICalendarStore`
 - Sağlayıcılar: PostgreSQL (ilk), InMemory (test)
 - Bir geçiş = tek transaction (instance + parametre + history + stay + timer + outbox)
 - Parametreler tek `jsonb` sütunu; `isIndexed` olanlar ayrı tabloda
@@ -113,7 +117,7 @@ Host/API      → HTTP API, designer (MVP dışı)
 ## 4. Sonraki sürümler
 
 - **v1.1 (MVP'nin hemen ardından, Dalga 10):** Call Activity yaşam döngüsü (SP-03) — stage arkasında ayrı şemadan child süreç; `samples/CreditCheck`
-- **v2:** node rol ayrımı (sadece komut / sadece timer), yetim recovery politikaları, Subprocess fork/merge (paralel child, SP-04), Localization, PreExecution (simülasyon), çoklu takvim, namespace meta tablosu + `Execute` izni + deny grant'ı, versiyon aralık operatörleri (`^`, `~`) + ön-sürüm etiketi + pasif parent taraması
+- **v2:** node rol ayrımı (sadece komut / sadece timer), yetim recovery politikaları, Subprocess fork/merge (paralel child, SP-04), Localization, PreExecution (simülasyon), çoklu takvim, namespace meta tablosu + `Execute` izni + deny grant'ı, versiyon aralık operatörleri (`^`, `~`) + ön-sürüm etiketi + pasif parent taraması, grant taşıma varsayılanı + takvim versiyonlama + ortam sırası zorlama + `TerminateByContext` + paket içinde tenant eşleme
 - **v3:** history/stay partitioning, bulk API, HTTP API, Designer
 
 ---
@@ -131,6 +135,12 @@ Format: `- [Görev] soru — önerilen cevap — tarih — durum (bekliyor | uyg
 - [V-02] Aktif bir versiyonun üzerine yazma serbest mi? — Evet, ama etki kontrolünden geçer; yeni `schemeId` + eski kayıt `supersededBy`, raporlarda aynı versiyon adı iki tanımı kapsayabilir, `schemeId` ayırt eder — 2026-12-11 — uygulandı, onay bekliyor (#25)
 - [V-02] Pasif parent'lar etki taramasına girsin mi? — Hayır; kırıklıkları kendileri aktif yapılırken yakalanır. Pasif parent taraması v2 — 2026-12-11 — uygulandı, onay bekliyor (#25)
 - [V-01] `samples/InvoiceApproval/scheme.json`'da `"version": "1.0.0"`, `"isActive": true` — 2026-12-11 — uygulandı, onay bekliyor
+- [E-03] Bağlam çözümlemesi override mi birleştirme mi? — Override: pakette desene uyan versiyon varsa yalnız paket adayları; aksi hâlde hotfix (`1.0.9`) aktif `1.1.3` varken `1.*` ile test edilemezdi — 2026-12-17 — uygulandı, onay bekliyor (#27)
+- [E-03] Çözülmemiş çakışmada geçiş bağlamı ne yapsın? — Hata (`ReleaseConflictException`); sessizce en yükseği seçmez — 2026-12-17 — uygulandı, onay bekliyor (#28)
+- [E-03] Geçiş zip'i kaybeden versiyonları taşısın mı? — Hayır, yalnız etkin öğeler; kaybedenler manifest'te adıyla — 2026-12-17 — uygulandı, onay bekliyor (#28)
+- [E-03] İçe alınan versiyonlar aktif mi gelsin? — Pasif; `ApplyActivation` seçeneği kaynaktaki aktifliği uygular — 2026-12-17 — uygulandı, onay bekliyor (#26)
+- [E-03] Ortam sırası (test→int→prod) zorlansın mı? — Hayır; `originChain` kaydedilir, `AllowedSourceEnvironments` isteğe bağlı — 2026-12-17 — uygulandı, onay bekliyor (#26)
+- [E-01] `EnvironmentName` zorunlu seçenek oldu (R-01 `WorkflowEngineOptions`); yoksa başlangıçta `OptionsValidationException` — 2026-12-17 — uygulandı, onay bekliyor
 
 ---
 
@@ -145,7 +155,7 @@ Format: `- [Görev] soru — önerilen cevap — tarih — durum (bekliyor | uyg
 - `samples/InvoiceApproval/scheme.json` + `README.md` — kabul testlerinin ortak örnek şeması ve kapsadığı özellikler
 - `PROJECT-STRUCTURE.md` — solution yapısı, teknik kurallar, görev şablonu, isimlendirme
 - `concepts/README.md` — kavram dizini; her kavram kendi dosyasında, sonunda **Görevler** bölümü:
-  - `concepts/scheme.md`, `namespace.md`, `versioning.md`, `stage.md`, `activity.md`, `transition.md`, `command.md`, `parameter.md`, `condition.md`, `actor-rule.md`, `action.md`, `timer.md`, `work-calendar.md`, `sla.md`, `process-instance.md`, `workflow-runtime.md`, `persistence.md`, `observability.md`, `expression.md`, `tenant.md`, `subprocess.md`, `annotation-localization.md`
+  - `concepts/scheme.md`, `namespace.md`, `versioning.md`, `change-package.md`, `stage.md`, `activity.md`, `transition.md`, `command.md`, `parameter.md`, `condition.md`, `actor-rule.md`, `action.md`, `timer.md`, `work-calendar.md`, `sla.md`, `process-instance.md`, `workflow-runtime.md`, `persistence.md`, `observability.md`, `expression.md`, `tenant.md`, `subprocess.md`, `annotation-localization.md`
 - `team-overview.html` — ekip için paylaşılabilir özet sayfa (bu dokümanlara yönlendirir)
 
 ---
@@ -159,20 +169,21 @@ Kural: bir görev, **Girdi** satırındaki görevler bitmeden başlamaz. İlerle
 | **0 — iskelet** | W0-01 Solution · W0-02 CI · W0-03 task-status.sh (tanımlar aşağıda) | — | `dotnet build` yeşil | 0/3 |
 | **1 — temel tipler** | K-00 WorkDuration · K-01 Activity · K-02 Transition · K-05 Command · K-06 Parameter+ParameterBag · K-07 Actor · K-08 Timer · K-18 Stage · N-01 Namespace/SchemeRef · V-01 SchemeVersion/VersionPattern · O-03 Meter | timer, activity, transition, command, parameter, actor-rule, stage, namespace, versioning, observability | Tüm model record'ları; hepsi bağımsız, 11 kişi paralel çalışabilir | 0/11 |
 | **2 — şema** | K-04 SchemeDefinition · K-16 WorkCalendar · K-17 Annotation/Localization | scheme, work-calendar, annotation-localization | K-04 yalnız dalga 1'e bağlı; K-16 yalnız K-00'a | 0/3 |
-| **3 — parse & arayüzler** | K-09 JSON parser · K-12 Extensibility arayüzleri · P-00 Persistence.Abstractions · SP-01 Subprocess fork alanları · N-02 Grant modeli + `INamespaceGrantStore` | scheme, condition, persistence, subprocess, namespace | `samples/InvoiceApproval/scheme.json` parse edilir; tüm arayüzler derlenir | 0/5 |
+| **3 — parse & arayüzler** | K-09 JSON parser · K-12 Extensibility arayüzleri · P-00 Persistence.Abstractions · SP-01 Subprocess fork alanları · N-02 Grant modeli + `INamespaceGrantStore` · E-01 ChangePackage/Release modeli + store'lar · E-02 Paket formatı (zip) | scheme, condition, persistence, subprocess, namespace, change-package | `samples/InvoiceApproval/scheme.json` parse edilir; tüm arayüzler derlenir; zip round-trip | 0/7 |
 | **4 — çekirdek yürütme** | K-10 Validator · K-13 RestrictionEvaluator · K-14 ConditionPipeline · K-15 TimerDueCalculator · P-10 InMemory · X-01 NCalc · X-02 DynamicExpresso · **P-11 PostgreSQL (başlar, dalga 6'ya kadar sürer)** | scheme, transition, condition, timer, persistence, expression | Core birim testleri tamam; InMemory sözleşme testleri yeşil | 0/8 |
 | **5 — selector & runtime iskeleti** | K-11 TransitionSelector · R-01 Runtime iskeleti/pool/heartbeat · R-02 ProcessInstance · R-10 Rule provider'lar · R-13 CalendarResolver · R-14 Evaluator resolver · O-02 Event sink'ler · T-01 TenantId taşıma · SP-02 Call Activity modeli+validator · N-03 SchemeCatalog + NamespaceAuthorizer | transition, workflow-runtime, process-instance, actor-rule, work-calendar, expression, observability, tenant, subprocess, namespace | Henüz geçiş yok; her parça ayrı test edilir | 0/10 |
 | **6 — geçiş motoru** | **R-03 TransitionExecutor** (kritik yol) + ona bağlı olarak aynı dalgada yazılan: R-11 ActionRunner · O-01 StayWriter · R-15 StatusResolver · O-06 Stage gözlemlenebilirliği · V-02 SchemeResolver + ImpactChecker + katalog akışları | workflow-runtime, action, observability, process-instance, stage, versioning | **İlk uçtan uca geçiş:** `CreateInstance` → `ExecuteCommand` → `Idled`; auto zincir çalışır; stage event'leri üretilir; save-as / aktif-pasif / etki raporu InMemory'de çalışır | 0/6 |
-| **7 — komut yüzeyi & arka plan** | R-08 GetAvailableCommands · R-09 ExecuteCommand · R-04 TimerWorker · R-12 OutboxWorker · R-06 ExceptionHandler · O-04 SlaScheduler | command, timer, action, activity, sla | Timer ateşler, outbox action çalışır, SLA event üretir | 0/6 |
+| **7 — komut yüzeyi & arka plan** | R-08 GetAvailableCommands · R-09 ExecuteCommand · R-04 TimerWorker · R-12 OutboxWorker · R-06 ExceptionHandler · O-04 SlaScheduler · E-03 ChangePackageService (bağlam, export/import, geçiş, toplu aktifleştirme) | command, timer, action, activity, sla, change-package | Timer ateşler, outbox action çalışır, SLA event üretir; iki InMemory "ortam" arasında paket taşınır ve bağlamla çalışır | 0/7 |
 | **8 — tamamlayıcılar** | R-05 Lease expiry · R-07 Timeout'lar · R-16 SetState/Resume · R-17 Scheme göçü · O-05 Sorgu API · R-18 Runtime fasadı | workflow-runtime, activity, process-instance, observability | API yüzeyi tamam | 0/6 |
 | **9 — doğrulama** | S-01 Scenarios test altyapısı (JSON şema + komut dizisi → beklenen state, data-driven) · S-02 `InvoiceApproval` tam senaryo seti · S-03 Postgres entegrasyon (Testcontainers) · S-04 2-node simülasyon (aynı DB, iki runtime, timer/outbox çift çalışmıyor) · S-05 yük testi (10k instance, timer lag) · `samples/InvoiceApproval` host | — | **MVP tamam** | 0/5 |
 | **10 — v1.1 (MVP sonrası)** | SP-03 Call Activity yaşam döngüsü (`samples/CreditCheck`, `InvoiceApproval/scheme.v2.json`) | subprocess | Stage arkasında ayrı şemadan child süreç uçtan uca | 0/1 |
 
 ### Kritik yol
-K-00 → K-01/K-02 → K-04 → K-09/K-12 → P-00 → P-10 → K-11 → R-02 → **R-03** → R-09 → R-04 → S-02. Bu zincirdeki gecikme MVP'yi geciktirir; diğer her şey bunun etrafına paralel yerleşir. Stage (K-18, O-06), Call Activity modeli (SP-02) ve Namespace (N-01…N-03) kritik yola girmez; R-03 stage yazıcısını arayüz üzerinden çağırır. Tek dikkat: N-01'in `SchemeRef`'i ve V-01'in `SchemeVersion`'ı P-00'daki `ISchemeStore` imzalarına ve K-04'e girer, bu yüzden N-01 ve V-01 Dalga 1'de bitmeli. V-02 (`SchemeResolver`) R-17/R-18'in (Dalga 8) girdisidir; Dalga 6'da R-03'e paralel yazılır.
+K-00 → K-01/K-02 → K-04 → K-09/K-12 → P-00 → P-10 → K-11 → R-02 → **R-03** → R-09 → R-04 → S-02. Bu zincirdeki gecikme MVP'yi geciktirir; diğer her şey bunun etrafına paralel yerleşir. Stage (K-18, O-06), Call Activity modeli (SP-02) ve Namespace (N-01…N-03) kritik yola girmez; R-03 stage yazıcısını arayüz üzerinden çağırır. Tek dikkat: N-01'in `SchemeRef`'i ve V-01'in `SchemeVersion`'ı P-00'daki `ISchemeStore` imzalarına ve K-04'e girer, bu yüzden N-01 ve V-01 Dalga 1'de bitmeli. V-02 (`SchemeResolver`) R-17/R-18'in (Dalga 8) girdisidir; Dalga 6'da R-03'e paralel yazılır. E-01'in `ContextKind/ContextNumber` alanları `ProcessInstanceRecord`'a (P-00) girer, bu yüzden E-01 P-00 ile aynı dalgada ve aynı PR'da koordine edilir; E-03 O-05'in (Dalga 8) `ListByContextAsync` gövdesini sağlar, O-05 delegasyonu yazar.
 
 ### Paralellik özeti
 - Dalga 1: 11 bağımsız görev.
+- Dalga 3: 7 görev; E-01 ve P-00 kayıt tipini paylaşır, diğerleri bağımsız.
 - Dalga 4: 7 bağımsız görev + Postgres uzun süreli.
 - Dalga 5: 10 bağımsız görev.
 - R-03 tek kişilik; dalga 6'da diğer dördü ona yardımcı parçaları hazırlar, V-02 bağımsız ilerler.

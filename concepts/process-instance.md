@@ -12,7 +12,7 @@ Bir şemanın çalışan tek kopyası. Kendi mevcut activity'si, parametreleri, 
 
 ## Biz ne yapıyoruz
 - Aynı alanlar ve aynı status makinesi.
-- Eklenen: `Version` (optimistic concurrency), `LockedBy` / `LockedUntil` (lease), `SchemeVersion` (SemVer, `SchemeVersion` tipi; bkz. [Versioning](versioning.md)), `CurrentActivityEnteredAt`, `CurrentStage` / `CurrentStageEnteredAt` ([Stage](stage.md)), `NestingLevel` ([Subprocess](subprocess.md); `RootProcessId`/`ParentProcessId` referansta da var).
+- Eklenen: `Version` (optimistic concurrency), `LockedBy` / `LockedUntil` (lease), `SchemeVersion` (SemVer, `SchemeVersion` tipi; bkz. [Versioning](versioning.md)), `CurrentActivityEnteredAt`, `CurrentStage` / `CurrentStageEnteredAt` ([Stage](stage.md)), `NestingLevel` ([Subprocess](subprocess.md); `RootProcessId`/`ParentProcessId` referansta da var), `ContextKind` / `ContextNumber` (süreç hangi değişiklik paketi / geçiş bağlamında açıldı; child'lara miras; [Change Package](change-package.md)).
 
 ## Status makinesi
 | Status | Anlamı | Komut/timer kabul eder? |
@@ -31,6 +31,7 @@ Bir şemanın çalışan tek kopyası. Kendi mevcut activity'si, parametreleri, 
 ## Tablo (`WorkflowProcessInstance`)
 ```
 ProcessId, SchemeId, SchemeCode, SchemeVersion, RootProcessId, ParentProcessId, NestingLevel, TenantId,
+ContextKind, ContextNumber,
 Status, CurrentActivityName, CurrentState, CurrentActivityEnteredAt, CurrentStage, CurrentStageEnteredAt,
 PreviousActivityName, PreviousState, PreviousActivityForDirect, PreviousStateForDirect,
 PreviousActivityForReverse, PreviousStateForReverse,

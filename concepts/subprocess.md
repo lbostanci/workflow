@@ -55,7 +55,7 @@ Transition trigger'ı:
 
 ## Davranış — Call Activity yaşam döngüsü (SP-03)
 1. Parent call activity'ye girer; `implementation[]` action'ları normal çalışır.
-2. Aynı transaction'da child `ProcessInstanceRecord` yaratılır: `ParentProcessId = parent`, `RootProcessId = parent.RootProcessId`, `NestingLevel = parent.NestingLevel + 1`, `SchemeId` = `SchemeResolver.ResolveAsync(scheme, version)` (en yüksek aktif eşleşme; yoksa `SchemeResolutionException` → parent `Error`, `SubprocessResolutionFailed` event), `inputs` kopyalanır, `Status = Initialized`. `NestingLevel > MaxNestingLevel (5)` → `SubprocessDepthException`.
+2. Aynı transaction'da child `ProcessInstanceRecord` yaratılır: `ParentProcessId = parent`, `RootProcessId = parent.RootProcessId`, `NestingLevel = parent.NestingLevel + 1`, `ContextKind/ContextNumber` = parent'ınki (miras; call activity kendi bağlamını seçemez), `SchemeId` = `SchemeResolver.ResolveAsync(scheme, version, context: parent'ın bağlamı)` (bağlamda paket öğesi varsa o, yoksa en yüksek aktif eşleşme; yoksa `SchemeResolutionException` → parent `Error`, `SubprocessResolutionFailed` event), `inputs` kopyalanır, `Status = Initialized`. `NestingLevel > MaxNestingLevel (5)` → `SubprocessDepthException`.
 3. Commit sonrası child'ın initial zinciri worker pool'da `TriggerMatch.Auto()` ile koşar (R-18 `CreateInstance` yolu).
 4. Child `Finalized`/`Terminated` olunca (`StatusResolver`), child'ın final transaction'ında `IOutboxStore.Enqueue(kind: SubprocessSignal, payload: { parentId, childId, event })`.
 5. `OutboxWorker` sinyali `TransitionExecutor.ExecuteAsync(parentId, TriggerMatch.Subprocess(childId, event))` ile işler: parent hâlâ call activity'de ve `CurrentActivityEnteredAt` child'ın `CreatedAt`'inden eski değilse `outputs` parent'a yazılır, transition seçimi normal algoritmayla yapılır. Değilse sinyal `Done` + log.
@@ -66,7 +66,7 @@ Transition trigger'ı:
 SP-01 ve SP-02 MVP'de; SP-03 v1.1; SP-04 v2.
 
 ## İlişkili
-[Stage](stage.md) · [Namespace](namespace.md) · [Versioning](versioning.md) · [Activity](activity.md) · [Transition](transition.md) · [Process Instance](process-instance.md) · [Scheme](scheme.md) · [Action](action.md)
+[Stage](stage.md) · [Namespace](namespace.md) · [Versioning](versioning.md) · [Change Package](change-package.md) · [Activity](activity.md) · [Transition](transition.md) · [Process Instance](process-instance.md) · [Scheme](scheme.md) · [Action](action.md)
 
 ---
 
@@ -107,7 +107,7 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md).
   4. `StatusResolver.AfterChain` / `OnUnhandledError`: `ParentProcessId != null` ve yeni status `Finalized`/`Terminated` → `SubprocessSignal` enqueue; `Error` → `SubprocessErrored` event parent'a (sink), sinyal yok.
   5. Event zarfına `rootProcessId`, `parentProcessId`, `nestingLevel` eklenir (O-02'de null kalır; burada doldurulur).
   6. `GetProcessTreeAsync(rootProcessId)` → `IProcessStore.ListByRootAsync`; `ProcessTreeNode(ProcessId, ParentProcessId, SchemeCode, Status, CurrentActivity, Children)`.
-- **Kabul testi (Scenarios):** parent `CreditCheck`'e girer → child `Initialized`, `inputs` kopyalandı, parent `Idled`; child final → parent `CreditOk=true` ile `Review`'a geçer, `SubprocessCompleted` event; child `Terminated` → parent `Rejected`; parent child bitmeden `Cancel` komutuyla çıkar → child `Terminated(ParentExited)`; `Detach` ile aynı senaryo → child yaşar, sinyal düşer; `A→B→A` kaydı `SCH091`; `NestingLevel` 6 → `SubprocessDepthException`; iki node aynı sinyali bir kez işler (outbox at-least-once + bayat kontrol).
+- **Kabul testi (Scenarios):** parent `CreditCheck`'e girer → child `Initialized`, `inputs` kopyalandı, parent `Idled`; child final → parent `CreditOk=true` ile `Review`'a geçer, `SubprocessCompleted` event; child `Terminated` → parent `Rejected`; parent child bitmeden `Cancel` komutuyla çıkar → child `Terminated(ParentExited)`; `Detach` ile aynı senaryo → child yaşar, sinyal düşer; parent `Change("CHG-1")` bağlamıyla açıldı → child aynı bağlamı taşır ve paketteki pasif child versiyonu seçilir; `A→B→A` kaydı `SCH091`; `NestingLevel` 6 → `SubprocessDepthException`; iki node aynı sinyali bir kez işler (outbox at-least-once + bayat kontrol).
 
 ### [ ] SP-04 · Fork/merge davranışı <span>(v2)</span>
 - Kapsam notu: `ForkStart` → child record (`ParentProcessId`, `RootProcessId` kopya, `NestingLevel+1`), parametre copy stratejisi; `ForkFinalize` → merge stratejisi, child silme, `MergeViaSetState`; parent state control. Aynı şema içinde paralel child'lar için; bileşen ihtiyacı SP-02/SP-03 ile karşılanır.

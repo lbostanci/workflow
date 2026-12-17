@@ -38,6 +38,7 @@ Draft ──Submit[Owner]──► Review ──Approve[Manager, Amount≤10000]
 | Localization, Annotation, Designer bloğu | parse/ignore testi |
 | Namespace, visibility | `finance.invoicing/InvoiceApproval`, `private`; `SchemeRef` round-trip |
 | Versiyon, aktiflik | `"1.0.0"`, `isActive: true`; `SchemeVersion` round-trip; V-02 testleri bu şemayı `1.0.0` aktif, `1.0.1` pasif (save-as) ve `1.1.0` aktif kopyalarıyla çoğaltır; `CreateInstance("1.*")` → `1.1.0` |
+| Değişiklik paketi / bağlam | E-03 testleri `concepts/change-package.md` "Örnek senaryo"yu bu şema üzerinde oynar: `CHG-1041` → `1.2.0` (ikinci onay), `CHG-1057` → `1.1.4`, birleştirme `CHG-1070` → `1.2.1`, geçiş `R-2026-12`; iki InMemory runtime "test" ve "int" ortamlarını temsil eder; host örneğine export/import uçları |
 
 Namespace yetkisi (N-03) testleri bu şemayı şu grant'larla kullanır: `("finance.*", Department, "finance", Read|Create|Update|Activate|Manage)` ve `("procurement.*", Service, "procurement", Read|Create|Update)`. Kimlikler: `u-finance` (Departments=["finance"]), `u-proc` (Services=["procurement"]), `u-nobody`. `ISubjectResolver` test implementasyonu `FakeSubjectResolver.cs`.
 

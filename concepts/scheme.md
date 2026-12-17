@@ -13,6 +13,7 @@ Bir sürecin tamamının bildirimsel tanımı: activity'ler, transition'lar, com
 - JSON kök nesnesi.
 - `namespace` eklenir — şemanın kimliğinin parçası (`namespace/code`) ve tasarım zamanı yetkisinin birimi; `visibility` bileşenin başka namespace'lerden çağrılabilirliğini belirler. Bkz. [Namespace](namespace.md). Kayıt/güncelleme/aktifleştirme `SchemeCatalog` üzerinden yetki kontrolüyle yapılır.
 - `version` SemVer (`"1.1.3"`), yazar verir; `isObsolete` yerine `isActive`. Aynı `namespace/code` altında birden fazla versiyon aktif olabilir; referanslar (`subprocess.version`, `CreateInstance`) wildcard desenle (`1.1.*`) en yüksek aktif versiyona çözülür. Aktif/pasif değişimi ve üzerine yazma **etki kontrolünden** geçer. Bkz. [Versioning](versioning.md).
+- Değişiklikler **değişiklik paketi** altında toplanır; test ortamında paketteki pasif versiyonlar yalnız o paketin numarasıyla açılan süreçlerde çalışır; paketler zip olarak ortamlar arası taşınır, geçişte birleştirilir. Bkz. [Change Package](change-package.md).
 - `definitionHash`: içerik değişmeden aynı versiyonla tekrar kaydedilirse işlem no-op (yeni kayıt üretilmez).
 - Designer koordinatları `designer` bloğunda; motor bu bloğu okumaz.
 - `stages[]` sözlüğü: activity'lerin üstünde gruplama katmanı — bkz. [Stage](stage.md).
@@ -61,7 +62,7 @@ Bir sürecin tamamının bildirimsel tanımı: activity'ler, transition'lar, com
 Tam kapsamda. Inlining (şablon gömme) yapılmayacak; yerine Call Activity (modeli MVP, davranışı v1.1).
 
 ## İlişkili
-[Namespace](namespace.md) · [Versioning](versioning.md) · [Activity](activity.md) · [Transition](transition.md) · [Process Instance](process-instance.md) · [Persistence](persistence.md) · [Tenant](tenant.md)
+[Namespace](namespace.md) · [Versioning](versioning.md) · [Change Package](change-package.md) · [Activity](activity.md) · [Transition](transition.md) · [Process Instance](process-instance.md) · [Persistence](persistence.md) · [Tenant](tenant.md)
 
 ---
 
@@ -106,7 +107,7 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). Bu görevler
   - `SCH018`–`SCH020` stage kuralları — tanımı [stage.md K-18](stage.md#görevler); K-10 bu kuralları içerir
   - `SCH021` `namespace` sözdizimi (boş → uyarı); `SCH097` Call Activity hedefi görünür değil — tanımı [namespace.md N-01](namespace.md#görevler)
   - `SCH022` `version` SemVer sözdizimi; `SCH098` call activity `version` deseni `*` (uyarı) — tanımı [versioning.md V-01](versioning.md#görevler)
-  - `SCH090` fork (SP-01); `SCH091`–`SCH096` Call Activity kuralları — tanımı [subprocess.md SP-02](subprocess.md#görevler); K-10'a `Func<string, SchemeDefinition?> schemeLookup` kancası bu kurallar için eklenir
+  - `SCH090` fork (SP-01); `SCH091`–`SCH096` Call Activity kuralları — tanımı [subprocess.md SP-02](subprocess.md#görevler); K-10'a `Func<SchemeRef, VersionPattern, SchemeDefinition?> schemeLookup` kancası bu kurallar için eklenir (çağıran `SchemeCatalog` kancayı `SaveOptions.Context` ile kurar, E-03)
 - **Kabul testi:** her kural için bir pozitif bir negatif şema (`tests/Core.Tests/Validation/*.json`).
 
 ### [ ] P-01 · ISchemeStore (bkz. [persistence.md](persistence.md#görevler))

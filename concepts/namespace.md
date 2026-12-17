@@ -72,6 +72,7 @@ public sealed class SchemeCatalog                       // tek public yüzey
     Task<ImpactReport> SetActiveAsync(SchemeRef r, SchemeVersion v, bool active, WorkflowPrincipal p, bool force, CancellationToken ct); // Activate (V-02)
     Task<SchemeVersion> SuggestNextVersionAsync(SchemeRef r, WorkflowPrincipal p, CancellationToken ct); // Read (V-02)
     Task<IReadOnlyList<ImpactFinding>> WhoUsesAsync(SchemeRef r, SchemeVersion? v, WorkflowPrincipal p, CancellationToken ct); // Read (V-02)
+    // paket / geçiş / export / import işlemleri ayrı yüzeyde: ChangePackageService (change-package.md); yetki tablosu orada
     Task<SchemeDefinition?> GetAsync(SchemeRef r, VersionPattern v, WorkflowPrincipal p, CancellationToken ct); // Read; en yüksek aktif eşleşme
     Task<IReadOnlyList<SchemeHeader>> ListAsync(WorkflowPrincipal p, string? pattern, CancellationToken ct); // Read ile süzülmüş
     Task GrantAsync(NamespaceGrant g, WorkflowPrincipal p, CancellationToken ct);                       // Manage
@@ -91,7 +92,7 @@ Yetkisiz çağrı → `NamespaceAccessDeniedException(ns, perm, identityId)` + `
 Tam kapsamda (N-01, N-02, N-03). Meta tablo, `Execute` izni, deny grant'ı v2.
 
 ## İlişkili
-[Scheme](scheme.md) · [Versioning](versioning.md) · [Subprocess](subprocess.md) · [Tenant](tenant.md) · [Actor / Rule](actor-rule.md) · [Persistence](persistence.md) · [Observability](observability.md)
+[Scheme](scheme.md) · [Versioning](versioning.md) · [Change Package](change-package.md) · [Subprocess](subprocess.md) · [Tenant](tenant.md) · [Actor / Rule](actor-rule.md) · [Persistence](persistence.md) · [Observability](observability.md)
 
 ---
 
