@@ -1,0 +1,5 @@
+---
+description: Repo kuralları tek yerde
+alwaysApply: true
+---
+Bu repoda çalışmadan önce AGENTS.md dosyasını oku ve oradaki okuma sırasını izle. Kurallar yalnız orada ve bağladığı dosyalarda (README.md, PROJECT-STRUCTURE.md, PATTERNS.md, concepts/) tanımlıdır.

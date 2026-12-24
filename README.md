@@ -3,7 +3,7 @@
 > Bu doküman projenin "tek doğru kaynağı"dır. Görev alan herkes (insan veya agent) önce [AGENTS.md](AGENTS.md)'yi, sonra bunu okur.
 > Kavram tanımları ve **görev listeleri** için: [concepts/README.md](concepts/README.md) (her kavram ayrı dosya, her dosyanın sonunda "Görevler")
 > Proje yapısı ve kodlama kuralları: [PROJECT-STRUCTURE.md](PROJECT-STRUCTURE.md)
-> Yapım sırası ve paralellik: bu dosya §8
+> Yapım sırası ve paralellik: bu dosya §8 · Spec paketleri ve adam-gün tahminleri: [DEVELOPMENT-SPECS.md](DEVELOPMENT-SPECS.md)
 > Son güncelleme: 2026-12-24
 
 ---
@@ -14,7 +14,7 @@ Genel amaçlı, .NET'e gömülü (embedded library) bir iş akışı motoru. Ref
 [Optimajet Workflow Engine .NET](https://docs.workflowengine.io/) — "aynısının daha iyisi" hedefleniyor.
 Referansın ücretli sunduğu çoklu-sunucu çalışması, gözlemlenebilirlik ve outbox deseni çekirdeğe alınıyor.
 
-**Durum:** Kavram modeli dondu, görev listeleri yazıldı. Kod yazılmadı. 2026-12-11: Stage katmanı, Call Activity (bileşen alt süreç), Namespace + tasarım zamanı yetkisi ve SemVer versiyonlama + aktif versiyon kümesi + etki kontrolü tasarımı eklendi (karar #19–#25; `concepts/stage.md`, `concepts/subprocess.md`, `concepts/namespace.md`, `concepts/versioning.md`). 2026-12-17: Değişiklik paketi, değişiklik bağlamı, geçiş (release) ve ortamlar arası zip export/import tasarımı eklendi (karar #26–#28; `concepts/change-package.md`). 2026-12-24: Ortam rolleri (entegrasyon = prod aynası), geçiş takvimi test'te, Freeze yaşam döngüsü, birleştirme paketi, SchemeDiff (karar #29–#31). Sonraki adım: §8'deki Dalga 0'dan başla.
+**Durum:** Kavram modeli dondu, görev listeleri yazıldı. Kod yazılmadı. 2026-12-11: Stage katmanı, Call Activity (bileşen alt süreç), Namespace + tasarım zamanı yetkisi ve SemVer versiyonlama + aktif versiyon kümesi + etki kontrolü tasarımı eklendi (karar #19–#25; `concepts/stage.md`, `concepts/subprocess.md`, `concepts/namespace.md`, `concepts/versioning.md`). 2026-12-17: Değişiklik paketi, değişiklik bağlamı, geçiş (release) ve ortamlar arası zip export/import tasarımı eklendi (karar #26–#28; `concepts/change-package.md`). 2026-12-24: Ortam rolleri (entegrasyon = prod aynası), geçiş takvimi test'te, Freeze yaşam döngüsü, birleştirme paketi, SchemeDiff (karar #29–#31); sağlayıcı-bağımsız persistence, SQL Server MVP'de (karar #32); stil ve mimari kilitleri, `PATTERNS.md`, çoklu-ajan talimat yüzeyi (karar #33). Sonraki adım: §8'deki Dalga 0'dan başla.
 
 ---
 
@@ -39,7 +39,7 @@ Referansın ücretli sunduğu çoklu-sunucu çalışması, gözlemlenebilirlik v
 | 15 | Persistence transaction'ı **ambient** `IUnitOfWork` (`AsyncLocal`) ile; store'lar parametre almaz | 2026-11-03 |
 | 16 | Fork içeren şema MVP'de validator hatası (`SCH090`); sessiz yok sayma yok | 2026-11-03 |
 | 17 | Platform **.NET 10 LTS**, C# 14 | 2026-11-03 |
-| 18 | ORM **EF Core 10** (Npgsql provider, EF migrations). Dapper kullanılmaz. `SKIP LOCKED` / `RETURNING` / `ON CONFLICT` gibi sorgular EF üzerinden ham SQL (`SqlQuery<T>`, `ExecuteSqlAsync`) | 2026-11-03 |
+| 18 | ORM **EF Core 10** (Npgsql provider, EF migrations). Dapper kullanılmaz. `SKIP LOCKED` / `RETURNING` / `ON CONFLICT` gibi sorgular EF üzerinden ham SQL (`SqlQuery<T>`, `ExecuteSqlAsync`) — #32 ile sağlayıcı-bağımsız katmana taşındı | 2026-11-03 |
 | 19 | **Stage katmanı** MVP'de: şemada `stages[]`, activity'de `stage`; davranışı değiştirmez, `StageStay` + `StageEntered/Exited` event + stage SLA üretir (`concepts/stage.md`) | 2026-12-11 |
 | 20 | Bileşen alt süreç modeli **ayrı şemaya referans** (Call Activity: activity'de `subprocess { scheme, version, inputs, outputs, onParentExit }`, transition'da `Subprocess` trigger). Inlining (kopyalama) yapılmaz; aynı-şema fork yalnız paralel child için, v2 | 2026-12-11 |
 | 21 | Call Activity **modeli ve validator'ı MVP'de** (SP-02, `SCH091–096`), **davranışı v1.1** (SP-03, Dalga 10). MVP'de call activity içeren şema `SCH096` ile reddedilir | 2026-12-11 |
@@ -53,6 +53,8 @@ Referansın ücretli sunduğu çoklu-sunucu çalışması, gözlemlenebilirlik v
 | 29 | **Ortam rolleri** `EnvironmentRole { Development, Staging, Production }`: yazma (şema kaydı, paket, geçiş) ve bağlam yalnız `Development`; `Staging` **prod'un aynasıdır**, yalnız import + geçiş aktifleştirme + export; test orada geçiş aktifleştirilerek bağlamsız yapılır; düzeltme test'te yeni paket, geçişe yeni revizyon. Ortam sırası zorlanmaz, `originChain` kaydedilir | 2026-12-24 |
 | 30 | **Paket yaşam döngüsü ve birleştirme paketi**: `Freeze` içeriği dondurur ve paketi takvime aday yapar (`Unfreeze` yalnız export edilmemiş, geçişte değil, birleştirilmemişse); `Cancel` yan çıkış (`deleteUnusedVersions` isteğe bağlı). Birleştirme paketi yalnız **donmuş** kaynaklardan (≥ 2, üst sınır yok, zincirleme serbest, bir kaynak tek birleştirmede): çakışmayan öğeler kopyalanır, çakışanlar `PendingMerges`; geliştirici birleşik versiyonu yazar; geçişe dahil edilince kaynakları geçişten çıkar; `Released` kaskadı kaynaklara iner | 2026-12-24 |
 | 31 | **SchemeDiff ve `basedOn`** MVP'de: her versiyon "farklı kaydet"in çıktığı versiyonu `basedOn` olarak taşır (hash dışı); `SchemeDiff` iki versiyonu öğe (`name`) ve alan yolu düzeyinde karşılaştırır, `designer` hariç; üçlü karşılaştırma (`ThreeWay`) saf fonksiyon olarak Core'da. Birleştirme yardımcısı (önizle / seç / uygula, `MergeAssistant`) **v1.1** (E-05); MVP'de birleştirme tasarımcıda elle | 2026-12-24 |
+| 32 | **Sağlayıcı değiştirilebilir persistence, MVP'de PostgreSQL + SQL Server**: `Persistence.Abstractions` → `Persistence.EntityFramework` (ortak `WorkflowDbContext`, LINQ store'lar) → `Persistence.PostgreSql` / `Persistence.SqlServer` (yalnız `ISqlDialect`, tip eşlemesi, migration assembly'si). Ham SQL yalnız dialect'in beş metodunda (claim, sayaç upsert, yüzdelik); sağlayıcıya özgü tip yok; `tenant_key` computed sütun; saat `TimeProvider`'dan. Sözleşme testleri üç hedefte koşar (InMemory, Postgres, SQL Server 2019+/Azure SQL). Postgres birincil geliştirme hedefi kalır; P-12 Dalga 5 | 2026-12-24 |
+| 33 | **Tek elden çıkmış kod**: farklı geliştiriciler ve farklı yapay zekâ modelleri aynı dokuyu üretsin diye kural **makineyle zorlanır**: `.editorconfig` stil kuralları `error`, `EnforceCodeStyleInBuild`, `AnalysisMode=All`, CI'da `dotnet format --verify-no-changes`, reflection tabanlı mimari testleri (`tests/WorkflowEngine.Architecture.Tests`), `PATTERNS.md` desen kataloğu (her tekrar eden yapının kopyalanacak tam örneği), K-00 **altın görev** (tek kişi yazar, katalog ondan güncellenir), PR şablonu + kontrol listesi, tüm ajan araçları için tek talimat kaynağı `AGENTS.md` (`CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules`, `.windsurfrules` yalnız ona yönlendirir). Dil kuralı: kod/log/exception İngilizce, `//` yorum Türkçe ve yalnız "neden". W0-04 | 2026-12-24 |
 
 ---
 
@@ -81,7 +83,7 @@ Referansın ücretli sunduğu çoklu-sunucu çalışması, gözlemlenebilirlik v
 - `ProcessInstance.Version` ile optimistic concurrency
 - `LockedBy` / `LockedUntil` lease (yetim `Running` tespiti için)
 - Status: Initialized / Running / Idled / Finalized / Terminated / Error (referansla aynı)
-- Timer worker: `SELECT ... FOR UPDATE SKIP LOCKED` ile claim; koordinatörsüz çoklu node
+- Timer worker: kilitli batch claim (`FOR UPDATE SKIP LOCKED` / `UPDLOCK, READPAST`, `ISqlDialect`); koordinatörsüz çoklu node
 - Bounded worker pool (`Channel<T>`) — timer ve auto-transition zincirleri
 - Action'lar `async` + `CancellationToken` zorunlu
 - API: `CreateInstanceAsync`, `GetAvailableCommandsAsync`, `ExecuteCommandAsync`, `SetStateAsync`, `SetActivityWith/WithoutExecutionAsync`, `ResumeAsync`, `GetProcessStatusAsync`, `GetCurrentActivityNameAsync`, `GetCurrentStateNameAsync`, `UpdateSchemeIfInactiveAsync` (pasifleştirme runtime'da değil, `SchemeCatalog.SetActiveAsync`'te)
@@ -99,9 +101,9 @@ Referansın ücretli sunduğu çoklu-sunucu çalışması, gözlemlenebilirlik v
 
 ### 3.4 Persistence
 - Arayüzler: `ISchemeStore` (anahtar `SchemeRef` + `SchemeVersion`), `INamespaceGrantStore`, `IChangePackageStore`, `IReleaseStore`, `IPackageBlobStore`, `IProcessStore`, `ITimerStore`, `IHistoryStore`, `IOutboxStore`, `ICalendarStore`
-- Sağlayıcılar: PostgreSQL (ilk), InMemory (test)
+- Sağlayıcılar: PostgreSQL ve SQL Server (ikisi MVP, ortak EF katmanı + `ISqlDialect`; karar #32), InMemory (test)
 - Bir geçiş = tek transaction (instance + parametre + history + stay + timer + outbox)
-- Parametreler tek `jsonb` sütunu; `isIndexed` olanlar ayrı tabloda
+- Parametreler tek JSON sütunu (`jsonb` / `nvarchar(max)`); `isIndexed` olanlar ayrı tabloda
 - `WorkflowRuntime` tablosu: node id, heartbeat, kabul ettiği iş türleri (komut / timer)
 - History ve ActivityStay append-only; retention/arşiv `ArchiveStaysOlderThanAsync`
 
@@ -149,6 +151,9 @@ Format: `- [Görev] soru — önerilen cevap — tarih — durum (bekliyor | uyg
 - [E-03] Paket "kapatma" ne demek? — Geliştirme bitti, takvime aday: `Freeze`; otomatik dahil olma yok, `AttachPackagesAsync` açık çağrı — 2026-12-24 — uygulandı, onay bekliyor (#30)
 - [E-03] Birleştirme paketi kaynakları hangi durumda olmalı? — `Frozen`; ≥ 2 kaynak, zincirleme serbest — 2026-12-24 — uygulandı, onay bekliyor (#30)
 - [E-04] Birleştirme yardımcısı (taban seç, farkları göster, seçerek uygula) MVP'de mi? — `SchemeDiff` + `basedOn` MVP (E-04), yardımcı v1.1 (E-05) — 2026-12-24 — uygulandı, onay bekliyor (#31)
+- [P-12] SQL Server hedef sürümü? — 2019+ ve Azure SQL (`nvarchar(max)` + `ISJSON`; 2025 `json` tipi yok) — 2026-12-24 — uygulandı, onay bekliyor (#32)
+- [P-11] Birincil geliştirme hedefi hangi DB? — PostgreSQL kalır; SQL Server aynı sözleşme testleriyle eş zamanlı yeşil tutulur, CI'da iki iş — 2026-12-24 — uygulandı, onay bekliyor (#32)
+- [W0-04] `Microsoft.CodeAnalysis.BannedApiAnalyzers` + `BannedSymbols.txt` eklensin mi (yeni bağımlılık, yalnız derleme zamanı)? — Evet; alternatif mimari testinde IL taraması — 2026-12-24 — bekliyor
 - [E-03] Prod'a acil düzeltme yolu (geçişsiz tek paket import + aktifleştirme) olsun mu? — Önerilen: v2'de ayrı `Emergency` izniyle; MVP'de her şey test → int → prod zincirinden geçer — 2026-12-24 — bekliyor
 
 ---
@@ -175,16 +180,16 @@ Kural: bir görev, **Girdi** satırındaki görevler bitmeden başlamaz. İlerle
 
 | Dalga | Görevler (paralel) | Dosya | Çıktı / kilometre taşı | İlerleme |
 |---|---|---|---|---|
-| **0 — iskelet** | W0-01 Solution · W0-02 CI · W0-03 task-status.sh (tanımlar aşağıda) | — | `dotnet build` yeşil | 0/3 |
-| **1 — temel tipler** | K-00 WorkDuration · K-01 Activity · K-02 Transition · K-05 Command · K-06 Parameter+ParameterBag · K-07 Actor · K-08 Timer · K-18 Stage · N-01 Namespace/SchemeRef · V-01 SchemeVersion/VersionPattern · O-03 Meter | timer, activity, transition, command, parameter, actor-rule, stage, namespace, versioning, observability | Tüm model record'ları; hepsi bağımsız, 11 kişi paralel çalışabilir | 0/11 |
+| **0 — iskelet** | W0-01 Solution · W0-02 CI · W0-03 task-status.sh · W0-04 Stil ve mimari kilitleri (tanımlar aşağıda) | — | `dotnet build` yeşil; stil ihlali derlemeyi düşürür; mimari testleri koşar | 0/4 |
+| **1 — temel tipler** | K-00 WorkDuration · K-01 Activity · K-02 Transition · K-05 Command · K-06 Parameter+ParameterBag · K-07 Actor · K-08 Timer · K-18 Stage · N-01 Namespace/SchemeRef · V-01 SchemeVersion/VersionPattern · O-03 Meter | timer, activity, transition, command, parameter, actor-rule, stage, namespace, versioning, observability | Tüm model record'ları; hepsi bağımsız, 11 kişi paralel çalışabilir. **K-00 altın görevdir:** önce o biter, tek inceleyiciden geçer, `PATTERNS.md` gerçek koduyla güncellenir; diğerleri onu kopyalar | 0/11 |
 | **2 — şema** | K-04 SchemeDefinition · K-16 WorkCalendar · K-17 Annotation/Localization | scheme, work-calendar, annotation-localization | K-04 yalnız dalga 1'e bağlı; K-16 yalnız K-00'a | 0/3 |
 | **3 — parse & arayüzler** | K-09 JSON parser · K-12 Extensibility arayüzleri · P-00 Persistence.Abstractions · SP-01 Subprocess fork alanları · N-02 Grant modeli + `INamespaceGrantStore` · E-01 ChangePackage/Release modeli + store'lar · E-02 Paket formatı (zip) | scheme, condition, persistence, subprocess, namespace, change-package | `samples/InvoiceApproval/scheme.json` parse edilir; tüm arayüzler derlenir; zip round-trip | 0/7 |
-| **4 — çekirdek yürütme** | K-10 Validator · K-13 RestrictionEvaluator · K-14 ConditionPipeline · K-15 TimerDueCalculator · P-10 InMemory · X-01 NCalc · X-02 DynamicExpresso · E-04 SchemeDiff + `basedOn` · **P-11 PostgreSQL (başlar, dalga 6'ya kadar sürer)** | scheme, transition, condition, timer, persistence, expression, change-package | Core birim testleri tamam; InMemory sözleşme testleri yeşil; iki versiyon arası fark okunur | 0/9 |
-| **5 — selector & runtime iskeleti** | K-11 TransitionSelector · R-01 Runtime iskeleti/pool/heartbeat · R-02 ProcessInstance · R-10 Rule provider'lar · R-13 CalendarResolver · R-14 Evaluator resolver · O-02 Event sink'ler · T-01 TenantId taşıma · SP-02 Call Activity modeli+validator · N-03 SchemeCatalog + NamespaceAuthorizer | transition, workflow-runtime, process-instance, actor-rule, work-calendar, expression, observability, tenant, subprocess, namespace | Henüz geçiş yok; her parça ayrı test edilir | 0/10 |
+| **4 — çekirdek yürütme** | K-10 Validator · K-13 RestrictionEvaluator · K-14 ConditionPipeline · K-15 TimerDueCalculator · P-10 InMemory · X-01 NCalc · X-02 DynamicExpresso · E-04 SchemeDiff + `basedOn` · **P-11 EF ortak katman + PostgreSQL (başlar, dalga 6'ya kadar sürer)** | scheme, transition, condition, timer, persistence, expression, change-package | Core birim testleri tamam; InMemory sözleşme testleri yeşil; iki versiyon arası fark okunur | 0/9 |
+| **5 — selector & runtime iskeleti** | K-11 TransitionSelector · R-01 Runtime iskeleti/pool/heartbeat · R-02 ProcessInstance · R-10 Rule provider'lar · R-13 CalendarResolver · R-14 Evaluator resolver · O-02 Event sink'ler · T-01 TenantId taşıma · SP-02 Call Activity modeli+validator · N-03 SchemeCatalog + NamespaceAuthorizer · P-12 SQL Server sağlayıcı | transition, workflow-runtime, process-instance, actor-rule, work-calendar, expression, observability, tenant, subprocess, namespace, persistence | Henüz geçiş yok; her parça ayrı test edilir; sözleşme testleri SQL Server'da da yeşil | 0/11 |
 | **6 — geçiş motoru** | **R-03 TransitionExecutor** (kritik yol) + ona bağlı olarak aynı dalgada yazılan: R-11 ActionRunner · O-01 StayWriter · R-15 StatusResolver · O-06 Stage gözlemlenebilirliği · V-02 SchemeResolver + ImpactChecker + katalog akışları | workflow-runtime, action, observability, process-instance, stage, versioning | **İlk uçtan uca geçiş:** `CreateInstance` → `ExecuteCommand` → `Idled`; auto zincir çalışır; stage event'leri üretilir; save-as / aktif-pasif / etki raporu InMemory'de çalışır | 0/6 |
 | **7 — komut yüzeyi & arka plan** | R-08 GetAvailableCommands · R-09 ExecuteCommand · R-04 TimerWorker · R-12 OutboxWorker · R-06 ExceptionHandler · O-04 SlaScheduler · E-03 ChangePackageService (bağlam, export/import, geçiş, toplu aktifleştirme) | command, timer, action, activity, sla, change-package | Timer ateşler, outbox action çalışır, SLA event üretir; iki InMemory "ortam" arasında paket taşınır ve bağlamla çalışır | 0/7 |
 | **8 — tamamlayıcılar** | R-05 Lease expiry · R-07 Timeout'lar · R-16 SetState/Resume · R-17 Scheme göçü · O-05 Sorgu API · R-18 Runtime fasadı | workflow-runtime, activity, process-instance, observability | API yüzeyi tamam | 0/6 |
-| **9 — doğrulama** | S-01 Scenarios test altyapısı (JSON şema + komut dizisi → beklenen state, data-driven) · S-02 `InvoiceApproval` tam senaryo seti · S-03 Postgres entegrasyon (Testcontainers) · S-04 2-node simülasyon (aynı DB, iki runtime, timer/outbox çift çalışmıyor) · S-05 yük testi (10k instance, timer lag) · `samples/InvoiceApproval` host | — | **MVP tamam** | 0/5 |
+| **9 — doğrulama** | S-01 Scenarios test altyapısı (JSON şema + komut dizisi → beklenen state, data-driven) · S-02 `InvoiceApproval` tam senaryo seti · S-03 Postgres + SQL Server entegrasyon (Testcontainers, iki sağlayıcı aynı senaryo seti) · S-04 2-node simülasyon (aynı DB, iki runtime, timer/outbox çift çalışmıyor) · S-05 yük testi (10k instance, timer lag) · `samples/InvoiceApproval` host | — | **MVP tamam** | 0/5 |
 | **10 — v1.1 (MVP sonrası)** | SP-03 Call Activity yaşam döngüsü (`samples/CreditCheck`, `InvoiceApproval/scheme.v2.json`) · E-05 MergeAssistant (birleştirme önizle/seç/uygula) | subprocess, change-package | Stage arkasında ayrı şemadan child süreç uçtan uca; birleştirme paketinde bekleyen şema yardımcıyla birleşir | 0/2 |
 
 ### Kritik yol
@@ -194,9 +199,9 @@ K-00 → K-01/K-02 → K-04 → K-09/K-12 → P-00 → P-10 → K-11 → R-02 �
 - Dalga 1: 11 bağımsız görev.
 - Dalga 3: 7 görev; E-01 ve P-00 kayıt tipini paylaşır, diğerleri bağımsız.
 - Dalga 4: 8 bağımsız görev + Postgres uzun süreli.
-- Dalga 5: 10 bağımsız görev.
+- Dalga 5: 11 bağımsız görev (P-12 yalnız P-11'in ortak katmanını bekler).
 - R-03 tek kişilik; dalga 6'da diğer dördü ona yardımcı parçaları hazırlar, V-02 bağımsız ilerler.
-- Postgres (P-11) dalga 4'te başlar, sözleşme testleri InMemory ile aynı olduğu için Runtime geliştirmesi InMemory üzerinde ilerler; Postgres dalga 9'dan önce yetişmesi yeterli.
+- EF ortak katman + Postgres (P-11) dalga 4'te başlar, sözleşme testleri InMemory ile aynı olduğu için Runtime geliştirmesi InMemory üzerinde ilerler; SQL Server (P-12) ortak katman bitince dalga 5'te başlar; ikisinin dalga 9'dan önce yetişmesi yeterli.
 
 ### Dalga 0 — görev tanımı (başka dosyası yok)
 **[ ] W0-01 · Solution iskeleti**
@@ -213,6 +218,17 @@ K-00 → K-01/K-02 → K-04 → K-09/K-12 → P-00 → P-10 → K-11 → R-02 �
 - **Çıktı:** `scripts/task-status.sh` (bash + awk/grep; harici bağımlılık yok).
 - **Adımlar:** `concepts/*.md` ve `README.md`'deki `### [x|~| |!] <ID>` başlıklarını tara; ID → dalga eşlemesi için `README.md §8` tablosundaki ID listesini oku; `concepts/README.md` Görevler sütununu ve `README.md §8` İlerleme sütununu yeniden yaz; `--check` modunda dosyaları değiştirmeden fark varsa çıkış kodu 1; `--summary` konsola dalga bazlı tablo.
 - **Kabul testi:** bir başlığı `[x]` yapıp çalıştır → iki tabloda da yansır; `--check` temiz repoda 0, kirli repoda 1.
+
+**[ ] W0-04 · Stil ve mimari kilitleri**
+- **Girdi:** W0-01.
+- **Çıktı:** `.editorconfig` (genişletilmiş), `Directory.Build.props` ayarları, `src/GlobalUsings.cs`, `tests/WorkflowEngine.Architecture.Tests/*`, `.github/workflows/ci.yml`'e format ve mimari adımları, `.githooks/pre-commit`.
+- **Adımlar:**
+  1. `Directory.Build.props`: `EnforceCodeStyleInBuild=true`, `AnalysisLevel=latest-all`, `AnalysisMode=All`, `GenerateDocumentationFile=true` (public API için CS1591 açık, `internal`'da yok), `TreatWarningsAsErrors=true`. `.editorconfig`: tüm `dotnet_*`/`csharp_*` stil kuralları `error`; `PATTERNS.md §0` maddelerinin karşılığı olan IDE kuralları (file-scoped namespace, `using` sırası, braces, `var` tercihi, ifade gövdesi, erişim belirteci zorunlu, `readonly` alan, `this.` yok, `_camelCase` alan adı, PascalCase sabit) açıkça yazılır; bilinçli kapatılanlar (`CA2007`, `CA1848` LoggerMessage zaten zorunlu olduğu için gereksiz değil → açık) yorumla gerekçeli.
+  2. `GlobalUsings.cs` her `src/` projesine `Directory.Build.props` üzerinden `<Compile Include>` ile: `System`, `System.Collections.Generic`, `System.Collections.Immutable`, `System.Linq`, `System.Threading`, `System.Threading.Tasks`; `tests/` için ek `Xunit`, `FluentAssertions`.
+  3. `tests/WorkflowEngine.Architecture.Tests` (xUnit + reflection, ek kütüphane yok), her kural bir test: katman bağımlılıkları (`Core` → hiçbir `WorkflowEngine.*`; `Persistence.EntityFramework` → sağlayıcı paketi yok; `Runtime` → `Persistence.Abstractions` yalnız), public tipler `sealed`/`abstract`/`static`/`interface`, async metot `Async` eki ve son parametre `CancellationToken`, public imzada `List<T>`/`Dictionary<,>` yok, `WorkflowException` türevleri `sealed` ve adı `Exception` ile biter, enum değerleri açıkça numaralı (`= 0`), `ISqlDialect` dışında `SqlQuery`/`ExecuteSql` çağrısı yok (IL tarama: `Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions` referansı yalnız iki yardımcı metotta), options sınıfları dışında public setter yok. Boş solution'da hepsi geçer; her dalga yeni assembly'leri otomatik kapsar (`WorkflowEngine.*.dll` taraması).
+  4. CI'ya adımlar: `dotnet format --verify-no-changes --severity error`, `dotnet test tests/WorkflowEngine.Architecture.Tests`. `.githooks/pre-commit` aynı format komutunu çalıştırır; `git config core.hooksPath .githooks` README'de kurulum satırı.
+  5. Yasaklı API'ler: `Microsoft.CodeAnalysis.BannedApiAnalyzers` + `BannedSymbols.txt` (`DateTimeOffset.UtcNow`, `DateTime.Now/UtcNow`, `Task.Result`, `Task.Wait`, `Thread.Sleep`, `Stopwatch.StartNew`, `Guid.NewGuid` Runtime dışı, `Newtonsoft.Json`). Bağımlılık kararı §5'te; onaylanmazsa aynı liste mimari testinde IL taramasıyla.
+- **Kabul testi:** stil ihlali içeren örnek dosya (`this.`, blok namespace, `DateTimeOffset.UtcNow`) derlemeyi düşürür; `dotnet format --verify-no-changes` kirli dosyada 1 döner; mimari testleri boş solution'da yeşil, `Core`'a `Runtime` referansı eklenince kırmızı; sahte `public List<T> Foo()` imzası kırmızı.
 
 ### Dalga 9 — Scenarios görev tanımları (başka dosyası yok)
 - **[ ] S-01** `tests/WorkflowEngine.Scenarios/ScenarioRunner.cs`: `scenario.json` = `{ scheme: "path", steps: [ { create: {params} } | { command: "Approve", identity: "u1", params: {} } | { advanceTime: "2 wdays" } | { runTimers: true } | { runOutbox: true } | { expect: { activity, state, status, parameters: {}, events: [types], stays: [{activity, visitNo, closed}] } } ] }`. `FakeTimeProvider`, InMemory store, `InProcessEventSink`. xUnit `Theory` ile `Scenarios/**/*.json` otomatik keşif.

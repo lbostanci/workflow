@@ -5,9 +5,10 @@ Bu dosya, insan ya da yapay, bu repoda görev alan herkesin **ilk** okuduğu dos
 ## 1. Okuma sırası (her oturumun başında)
 1. `README.md` §1 Durum, §2 Karar günlüğü, §8 Yapım planı (hangi dalgadayız, ilerleme sütunu).
 2. `PROJECT-STRUCTURE.md` tamamı (kurallar, teknoloji yığını, görev durumu takibi).
-3. `concepts/README.md` — durum işaretli görev dizini.
-4. Alacağın görevin kavram dosyası (`concepts/<kavram>.md`) — **tamamı**, yalnız Görevler bölümü değil; Tanım/Alanlar bölümleri görevin "neden"ini verir.
-5. Görevin **Girdi**'sinde geçen görevlerin kavram dosyaları — ürettikleri tipleri oradan öğren, koddan tahmin etme.
+3. `PATTERNS.md` — desen kataloğu; yazacağın her yapının (record, store, worker, exception, kural, test, log) kopyalanacak örneği orada.
+4. `concepts/README.md` — durum işaretli görev dizini.
+5. Alacağın görevin kavram dosyası (`concepts/<kavram>.md`) — **tamamı**, yalnız Görevler bölümü değil; Tanım/Alanlar bölümleri görevin "neden"ini verir.
+6. Görevin **Girdi**'sinde geçen görevlerin kavram dosyaları — ürettikleri tipleri oradan öğren, koddan tahmin etme.
 
 ## 2. Görev seçme ve sahiplenme
 - Yalnız **aktif dalgadan** veya önceki dalgaların bitmemiş görevlerinden seç. Sonraki dalgaya geçme.
@@ -18,6 +19,9 @@ Bu dosya, insan ya da yapay, bu repoda görev alan herkesin **ilk** okuduğu dos
 ## 3. Çalışma
 - Görevin **Çıktı**'sındaki dosya adlarını ve yolları aynen kullan. **Adımlar**'daki tip adları, imzalar, enum değerleri bağlayıcıdır; farklı bir ad daha iyi görünse bile değiştirme — değiştirmek gerekiyorsa §5.
 - `PROJECT-STRUCTURE.md` kuralları her satırda geçerli: `sealed record`, `TimeProvider`, `ct` son parametre, keyed DI, snake_case DB, `TreatWarningsAsErrors`.
+- **Deseni kopyala, uydurma:** yeni bir store, worker, exception, validator kuralı, test sınıfı ya da log yazarken `PATTERNS.md`'deki örneğin yapısını birebir al. Desen yetersizse önce `PATTERNS.md`'i düzelt (aynı PR), sonra kodu yaz. Hangi model ya da kişi yazarsa yazsın kod aynı görünmeli (karar #33).
+- Dil: kod, tanımlayıcı, XML doc, log ve exception mesajı İngilizce; `//` yorum Türkçe ve yalnız "neden"i anlatır; "ne yaptığını" anlatan yorum yazma.
+- Commit'ten önce `dotnet format` çalıştır; CI `--verify-no-changes` ile reddeder. Mimari testleri (`tests/WorkflowEngine.Architecture.Tests`) kırmızıysa kuralı değil kodu düzelt; kural yanlışsa §5.
 - Test: **Kabul testi** satırındaki her madde bir test metodu olur; adı `<Görev>_<ne>` (örn. `K11_AlwaysWinsOverExpression`). Kabul testinde yazmayan ama bariz olan kenar durumları da ekle.
 - Başka görevin dosyasına dokunma. İhtiyacın olan tip henüz yoksa görevin Girdi'si eksik demektir → §5.
 - Dalga 1'de `WorkDuration` (K-00) henüz yoksa geçici `string` kullanabilirsin; K-00 bitince değiştirilmesi için `// TODO(K-00)` bırak.
@@ -46,10 +50,15 @@ Bu dosya, insan ya da yapay, bu repoda görev alan herkesin **ilk** okuduğu dos
 ## 7. Dosya haritası
 | Dosya | Ne için |
 |---|---|
-| `AGENTS.md` | bu dosya (`CLAUDE.md` yalnız `@AGENTS.md` import satırı taşır) |
+| `AGENTS.md` | bu dosya; tüm ajan araçlarının tek kural kaynağı (`CLAUDE.md` yalnız `@AGENTS.md` import satırı taşır) |
 | `.claude/settings.json` | Claude Code için önceden verilmiş komut izinleri (dotnet, git); force-push ve reset --hard yasak |
 | `README.md` | durum, kararlar, MVP kapsamı, §8 yapım planı, §5 açık sorular |
 | `PROJECT-STRUCTURE.md` | solution ağacı, kurallar, teknoloji yığını, durum takibi |
+| `PATTERNS.md` | desen kataloğu: her tekrar eden yapının kopyalanacak tam örneği; K-00 (altın görev) sonrası gerçek koddan güncellenir |
+| `GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules/agents.mdc`, `.windsurfrules` | diğer ajan araçları için tek satırlık yönlendirme; kural içermez, hepsi `AGENTS.md`'ye gönderir |
+| `.github/pull_request_template.md` | PR kontrol listesi (kabul testleri, format, mimari testleri, desen uyumu) |
+| `.editorconfig`, `Directory.Build.props`, `tests/WorkflowEngine.Architecture.Tests` | stil ve mimari kilitleri (W0-04); kural buradan zorlanır |
+| `DEVELOPMENT-SPECS.md` | kararların spec paketlerine bölünmüş hâli, görev başına adam-gün, ekip/takvim tahmini; görev tanımı için kaynak değil |
 | `concepts/README.md` | görev dizini (durumlu) |
 | `concepts/*.md` | kavram + görevler |
 | `samples/InvoiceApproval/scheme.json` | kabul testlerinin ortak örnek şeması |

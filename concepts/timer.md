@@ -11,7 +11,7 @@ Zaman tetikli geçiş. Instance kaynak activity'ye girince timer kaydedilir; ba�
 
 ## Biz ne yapıyoruz
 - Aynı beş tip ve birimler.
-- **Claim-based dağıtım çekirdekte**: `SELECT ... FOR UPDATE SKIP LOCKED` ile batch claim, `ClaimedBy` / `ClaimedUntil` lease. Koordinatör yok.
+- **Claim-based dağıtım çekirdekte**: kilitli batch claim (`ISqlDialect.ClaimTimers`: Postgres `FOR UPDATE SKIP LOCKED`, SQL Server `UPDLOCK, READPAST`), `ClaimedBy` / `ClaimedUntil` lease. Koordinatör yok.
 - Gecikme metriği `workflow.timer.lag_seconds`; gecikmiş işlenen timer `TimerMissed` event'i üretir.
 - SLA eşikleri de bu tabloyu kullanır (`kind: Sla`).
 

@@ -249,7 +249,7 @@ E-01, E-02, E-03, E-04 MVP. E-05 birleştirme yardımcısı v1.1. v2: grant taş
 
 ## Görevler
 
-Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). E-01 P-00 ile aynı dalgada (Dalga 3; `ContextKind/ContextNumber` `ProcessInstanceRecord`'a girer). E-02 Dalga 3 (K-09 sonrası). E-04 Dalga 4 (K-09 sonrası, saf Core). E-03 Dalga 7 (V-02, N-03, O-05 sonrası). E-05 Dalga 10 (v1.1). Kritik yolda değil.
+Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). E-01 P-00 ile aynı dalgada (Dalga 3; `ContextKind/ContextNumber` `ProcessInstanceRecord`'a girer). E-02 Dalga 3 (K-09 sonrası). E-04 Dalga 4 (K-09 sonrası, saf Core). E-03 Dalga 7 (V-02, N-03 sonrası; `ListByContextAsync` gövdesini E-03 yazar, O-05 (Dalga 8) ona delege eder — README §8 Kritik yol). E-05 Dalga 10 (v1.1). Kritik yolda değil.
 
 ### [ ] E-01 · `ChangePackage` / `Release` modeli ve store'lar
 - **Girdi:** V-01 (`SchemeRef`, `SchemeVersion`), N-01, P-00.

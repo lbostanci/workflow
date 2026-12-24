@@ -34,7 +34,7 @@ Ortak kurallar [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md)'de; yapım sı
 |---|---|---|---|
 | Process Instance | [process-instance.md](process-instance.md) | Bir şemanın çalışan tek kopyası | [ ] R-02, [ ] R-15, [ ] R-16 |
 | Workflow Runtime | [workflow-runtime.md](workflow-runtime.md) | Motor; API ve geçiş algoritması | [ ] R-01, **[ ] R-03**, [ ] R-05, [ ] R-17, [ ] R-18 |
-| Persistence | [persistence.md](persistence.md) | Store arayüzleri ve tablolar | [ ] P-00, [ ] P-10, [ ] P-11 |
+| Persistence | [persistence.md](persistence.md) | Store arayüzleri, tablolar, sağlayıcı-bağımsız EF katmanı (Postgres + SQL Server) | [ ] P-00, [ ] P-10, [ ] P-11, [ ] P-12 |
 | Observability | [observability.md](observability.md) | ActivityStay, StageStay, event'ler, metrikler | [ ] O-01, [ ] O-02, [ ] O-03, [ ] O-05 (O-06 → stage.md) |
 | Tenant | [tenant.md](tenant.md) | Çok kiracılılık alanı | [ ] T-01 ([ ] T-02 v2) |
 

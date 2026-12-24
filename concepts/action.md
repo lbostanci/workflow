@@ -35,7 +35,7 @@ public interface IWorkflowAction
 ```
 
 ## Outbox worker
-- Her node'da çalışır; `FOR UPDATE SKIP LOCKED` ile claim (timer worker ile aynı desen).
+- Her node'da çalışır; kilitli batch claim (`ISqlDialect.ClaimOutbox`; timer worker ile aynı desen).
 - Process başına `sequence` sırası korunur.
 - Action çalışırken instance **kilitlenmez**; action instance parametresi yazmak isterse `SetPersistentParameterAsync` ile optimistic update yapar.
 
