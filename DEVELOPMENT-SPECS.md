@@ -262,3 +262,82 @@ Toplam belirsizlik ≈ ± 14 AG; %20 risk payı (≈ 43 AG) bunu ve S-05'in geri
 
 ## 5. Teslim sırası (spec düzeyinde)
 S0 → S1 (+S3, S4 başlangıçları, O-03) → S5 (P-00, P-10) + S6 + S2 → S7 → S8 + S10 + S12 → S9 → S13 → S14. Her spec'in bitişi README §8'de bir dalga kilometre taşına denk gelir; ilerleme `scripts/task-status.sh` ile görev düzeyinde izlenir, spec düzeyinde bu tablo elle güncellenir.
+
+## 6. Yapılacak işler listesi (düz dilde)
+Her satır bir görev; "Ne yapılacak" teknik olmayan okuyucu için, ayrıntı kavram dosyasında. Kim = §3.1 dağılımı (A motor, B persistence/altyapı, C katalog/paket/gözlem). AG = görev tahmini.
+
+| # | Dalga | Görev | Ne yapılacak | Kim | AG |
+|---|---|---|---|---|---|
+| 1 | 0 | W0-01 Solution iskeleti | Tüm projeleri boş olarak oluştur; derleme ayarları (uyarı = hata) | A | 1.5 |
+| 2 | 0 | W0-04 Stil ve mimari kilitleri | Kod stilini derleyiciye zorlat; format kontrolü ve mimari testlerini CI'ya koy | A | 1.5 |
+| 3 | 0 | W0-02 CI | GitHub Actions: derle, test et; Postgres ve SQL Server konteynerleri | B | 1 |
+| 4 | 0 | W0-03 task-status.sh | Görev işaretlerini tarayıp ilerleme tablolarını güncelleyen script | B | 0.5 |
+| 5 | 1 | K-00 WorkDuration (altın görev) | "2 iş günü", "30 sn" gibi süre ifadelerini çözen tip; ilk örnek kod, desen kataloğu bundan güncellenir | A | 3 |
+| 6 | 1 | K-02 Transition | Geçiş tanımı modeli: nereden nereye, hangi koşulla, kim tetikler | A | 1 |
+| 7 | 1 | K-06 Parameter + ParameterBag | Süreç parametre tanımı ve tip güvenli parametre çantası | B | 1.5 |
+| 8 | 1 | K-08 Timer | Zamanlayıcı tanımı modeli | B | 1 |
+| 9 | 1 | O-03 Meter | Metrik adları ve OpenTelemetry ölçer | B | 2 |
+| 10 | 1 | K-01 Activity | Adım (activity) tanımı modeli | C | 1 |
+| 11 | 1 | K-05 Command | Komut tanımı modeli | C | 0.5 |
+| 12 | 1 | K-07 Actor | Aktör (kim yapabilir) tanımı | C | 0.5 |
+| 13 | 1 | K-18 Stage | Aşama (adım gruplama) tanımı | C | 0.5 |
+| 14 | 1 | N-01 SchemeRef | `namespace/code` kimliği ve wildcard desen eşleme | C | 1.5 |
+| 15 | 1 | V-01 SchemeVersion | SemVer versiyon tipi, `1.1.*` deseni, "en yüksek eşleşen aktif" kuralı, `basedOn` | C | 2 |
+| 16 | 2 | K-04 SchemeDefinition | Şemanın kök modeli; tüm parçaları birleştirir | A | 1.5 |
+| 17 | 2 | K-16 WorkCalendar | İş takvimi: iş günü/saat, tatil, takvime göre süre hesabı | B | 2 |
+| 18 | 2 | K-17 Annotation / Localization | Ek açıklama ve çeviri modeli | B | 1 |
+| 19 | 3 | K-09 JSON parser | Şema JSON'unu okuma/yazma, içerik parmak izi (hash) | A | 2 |
+| 20 | 3 | P-00 Persistence.Abstractions | Tüm veritabanı arayüzleri ve kayıt tipleri; sağlayıcıdan habersiz | A | 3 |
+| 21 | 3 | K-12 Extensibility arayüzleri | Dış kod takma noktaları: action, condition, rule, evaluator | B | 1 |
+| 22 | 3 | SP-01 Fork alanları | Paralel dal alanları modelde var; MVP'de doğrulayıcı reddeder | C | 1 |
+| 23 | 3 | N-02 Grant modeli | Namespace yetki kayıtları ve store'u | C | 2 |
+| 24 | 3 | E-01 ChangePackage modeli | Değişiklik paketi ve geçiş kayıtları, store'lar, 7 tablo | C | 5 |
+| 25 | 3 | E-02 Paket formatı | Zip manifest, deterministik yazıcı/okuyucu, hash doğrulama | C | 3 |
+| 26 | 4 | P-10 InMemory | Bellek içi veritabanı sağlayıcısı + tüm sözleşme testleri | A | 4 |
+| 27 | 4 | X-01 NCalc | NCalc ifade motoru paketi | A | 2 |
+| 28 | 4 | X-02 DynamicExpresso | DynamicExpresso ifade motoru paketi | A | 2 |
+| 29 | 4 | K-13 RestrictionEvaluator | Kısıt değerlendirme: bu komutu bu kişi verebilir mi | B | 2 |
+| 30 | 4 | K-14 ConditionPipeline | Koşul değerlendirme zinciri (Always / Otherwise / Action / Expression) | B | 2 |
+| 31 | 4 | K-15 TimerDueCalculator | Takvime duyarlı zamanlayıcı vade hesabı | B | 2 |
+| 32 | 4 | P-11 EF ortak katman + PostgreSQL | EF Core ortak katman, store'lar, Postgres dialect, migration'lar | B | 14 |
+| 33 | 4 | K-10 Validator | Şema doğrulayıcı; tüm SCH kuralları (namespace, versiyon, bileşen dahil) | C | 4 |
+| 34 | 4 | E-04 SchemeDiff | İki şema versiyonu arasındaki farkı öğe düzeyinde çıkarma; üçlü karşılaştırma | C | 4 |
+| 35 | 5 | K-11 TransitionSelector | Hangi geçişin ateşleneceğini seçen algoritma | A | 3 |
+| 36 | 5 | R-02 ProcessInstance | Süreç örneği modeli ve durumları | A | 2 |
+| 37 | 5 | R-13 CalendarResolver | Sürece hangi takvimin uygulanacağı | A | 1 |
+| 38 | 5 | R-14 Evaluator resolver | İfade motoru seçimi ve izin listesi | A | 1 |
+| 39 | 5 | R-01 Runtime iskeleti | Motor ayarları (ortam adı/rolü), worker havuzu, node kalp atışı, DI | B | 4 |
+| 40 | 5 | R-10 Rule provider'lar | Yerleşik aktör kuralları | B | 2 |
+| 41 | 5 | O-02 Event sink'ler | Olay modeli, zarf, yayın | B | 2 |
+| 42 | 5 | T-01 TenantId | Tenant alanının her kayda ve sorguya taşınması | B | 2 |
+| 43 | 5 | P-12 SQL Server | SQL Server dialect, tip eşlemesi, migration'lar; CI'da ikinci DB | B | 7 |
+| 44 | 5 | SP-02 Call Activity modeli | Bileşen alt süreç tanımı ve doğrulaması (davranış v1.1) | C | 3 |
+| 45 | 5 | N-03 SchemeCatalog + Authorizer | Yetki kontrollü şema kataloğu; tek yetkili yüzey | C | 4 |
+| 46 | 6 | R-03 TransitionExecutor | Geçiş motorunun kalbi: kilit, action'lar, otomatik zincir, hata yolu, geçmiş | A | 8 |
+| 47 | 6 | R-11 ActionRunner | Satır içi action çalıştırma | A | 2 |
+| 48 | 6 | R-15 StatusResolver | Süreç durum geçişleri ve hata kuralı | A | 2 |
+| 49 | 6 | V-02 SchemeResolver + ImpactChecker | Versiyon çözümleme, etki kontrolü, kaydet / farklı kaydet / aktif-pasif akışları | C | 6 |
+| 50 | 6 | O-01 StayWriter | Adımda kalış sürelerinin yazımı (duvar saati + iş saati) | C | 2 |
+| 51 | 6 | O-06 Stage gözlemlenebilirliği | Aşama süreleri, olayları, aşama SLA'sı | C | 2 |
+| 52 | 7 | R-08 GetAvailableCommands | Kullanıcının o an verebileceği komutlar | A | 2 |
+| 53 | 7 | R-09 ExecuteCommand | Komut yürütme | A | 3 |
+| 54 | 7 | R-04 TimerWorker | Vadesi gelen zamanlayıcıları işleyen arka plan işi | A | 3 |
+| 55 | 7 | R-12 Outbox | Güvenilir action kuyruğu ve işleyicisi (tekrar, bir kez çalışma) | B | 3 |
+| 56 | 7 | R-06 ExceptionHandler | Adım hata işleyicilerinin yürütülmesi | B | 2 |
+| 57 | 7 | O-04 SlaScheduler | SLA eşik zamanlayıcıları ve ihlal olayı | C | 3 |
+| 58 | 7 | O-05 Sorgu API | Kalış, olay ve değişiklik bağlamı sorguları | C | 4 |
+| 59 | 7 | R-17 Scheme göçü | Çalışan süreci yeni şema versiyonuna taşıma | C | 3 |
+| 60 | 8 | R-16 SetState / Resume | Süreci elle belirli adıma alma, duranı devam ettirme | A | 3 |
+| 61 | 8 | R-18 Runtime fasadı | Dışarıya açılan tek API yüzeyi ve sorgu metotları | A | 3 |
+| 62 | 8 | R-05 Lease expiry | Çöken node'un işini devralma | B | 3 |
+| 63 | 8 | R-07 Timeout'lar | Çalışma ve bekleme zaman aşımları | B | 2 |
+| 64 | 8 | E-03 ChangePackageService | Paket yaşam döngüsü, test bağlamı, geçiş takvimi, birleştirme, export/import, toplu aktifleştirme | C | 15 |
+| 65 | 9 | S-01 Scenarios altyapısı | JSON senaryo → beklenen durum test çatısı | A | 3 |
+| 66 | 9 | S-02 InvoiceApproval senaryoları | Örnek süreç için tam senaryo seti (12+) | A | 4 |
+| 67 | 9 | S-03 Postgres + SQL Server entegrasyon | Aynı testler gerçek iki veritabanında | B | 3 |
+| 68 | 9 | S-04 2-node simülasyon | İki motor aynı DB'de; zamanlayıcı/outbox çift çalışmıyor | B | 3 |
+| 69 | 9 | S-05 Yük testi | 10k süreç, zamanlayıcı gecikmesi ölçümü | B | 3 |
+| 70 | 9 | Örnek host | Minimal API örnek uygulama; şema, süreç, paket, geçiş uçları | B | 5 |
+| | | **MVP toplamı** | | | **199.5** |
+| 71 | 10 | SP-03 Call Activity yaşam döngüsü | Bileşen alt sürecin gerçekten açılması, sonucunun parent'a dönmesi | v1.1 | 6 |
+| 72 | 10 | E-05 MergeAssistant | Birleştirme yardımcısı: taban seç, farkları göster, seçerek uygula | v1.1 | 6 |
