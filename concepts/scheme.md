@@ -13,7 +13,7 @@ Bir sürecin tamamının bildirimsel tanımı: activity'ler, transition'lar, com
 - JSON kök nesnesi.
 - `namespace` eklenir — şemanın kimliğinin parçası (`namespace/code`) ve tasarım zamanı yetkisinin birimi; `visibility` bileşenin başka namespace'lerden çağrılabilirliğini belirler. Bkz. [Namespace](namespace.md). Kayıt/güncelleme/aktifleştirme `SchemeCatalog` üzerinden yetki kontrolüyle yapılır.
 - `version` SemVer (`"1.1.3"`), yazar verir; `isObsolete` yerine `isActive`. Aynı `namespace/code` altında birden fazla versiyon aktif olabilir; referanslar (`subprocess.version`, `CreateInstance`) wildcard desenle (`1.1.*`) en yüksek aktif versiyona çözülür. Aktif/pasif değişimi ve üzerine yazma **etki kontrolünden** geçer. Bkz. [Versioning](versioning.md).
-- Değişiklikler **değişiklik paketi** altında toplanır; test ortamında paketteki pasif versiyonlar yalnız o paketin numarasıyla açılan süreçlerde çalışır; paketler zip olarak ortamlar arası taşınır, geçişte birleştirilir. Bkz. [Change Package](change-package.md).
+- Değişiklikler **değişiklik paketi** altında toplanır; test ortamında paketteki pasif versiyonlar yalnız o paketin numarasıyla açılan süreçlerde çalışır; donmuş paketler geçiş takvimine dahil edilir, geçiş zip olarak entegrasyona ve prod'a taşınır. Entegrasyon ve prod'da şema kaydı yoktur, içerik yalnız import'la gelir. Bkz. [Change Package](change-package.md). İki versiyon arasındaki fark `SchemeDiff` ile öğe düzeyinde okunur (E-04).
 - `definitionHash`: içerik değişmeden aynı versiyonla tekrar kaydedilirse işlem no-op (yeni kayıt üretilmez).
 - Designer koordinatları `designer` bloğunda; motor bu bloğu okumaz.
 - `stages[]` sözlüğü: activity'lerin üstünde gruplama katmanı — bkz. [Stage](stage.md).
@@ -29,6 +29,7 @@ Bir sürecin tamamının bildirimsel tanımı: activity'ler, transition'lar, com
   "schemeId": "guid",
   "version": "1.2.0",
   "isActive": true,
+  "basedOn": "1.1.3",
   "definitionHash": "sha256",
   "tenantId": null,
   "defaultCalendar": "default",
@@ -74,7 +75,7 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). Bu görevler
 - **Girdi:** `ActivityDefinition`, `TransitionDefinition`, `CommandDefinition`, `ParameterDefinition`, `ActorDefinition`, `TimerDefinition` record'ları (K-01…K-03, K-05…K-08).
 - **Çıktı:** `Core/Model/SchemeDefinition.cs`
 - **Adımlar:**
-  1. `sealed record SchemeDefinition` — alanlar: `Namespace` (N-01, varsayılan `""`), `Code`, `Visibility` (N-01, varsayılan `Private`), `SchemeId`, `Version: SchemeVersion` (V-01), `IsActive` (V-01, varsayılan `false`), `SupersededBy: Guid?` (V-01), `DefinitionHash`, `TenantId?`, `DefaultCalendar`, `Stages` (K-18), `Activities`, `Transitions`, `Commands`, `Parameters`, `Actors`, `Timers`, `Localization`, `Designer (JsonElement?)`.
+  1. `sealed record SchemeDefinition` — alanlar: `Namespace` (N-01, varsayılan `""`), `Code`, `Visibility` (N-01, varsayılan `Private`), `SchemeId`, `Version: SchemeVersion` (V-01), `IsActive` (V-01, varsayılan `false`), `SupersededBy: Guid?` (V-01), `BasedOn: SchemeVersion?` (E-04), `DefinitionHash`, `TenantId?`, `DefaultCalendar`, `Stages` (K-18), `Activities`, `Transitions`, `Commands`, `Parameters`, `Actors`, `Timers`, `Localization`, `Designer (JsonElement?)`.
   2. Yardımcılar: `InitialActivity`, `FindActivity(name)` (yoksa `ActivityNotFoundException`), `FindTransition(name)`, `GetOutgoing(activityName)`, `FindCommand(name)`, `FindActor(name)`, `FindTimer(name)`, `FindStage(name)` / `StageOf(activityName)` (K-18), `CallActivities` (SP-02; `Subprocess != null` olanlar), `Ref : SchemeRef` ve `IsVisibleFrom(ns)` (N-01).
   3. Koleksiyonlar `ImmutableArray<T>`; isimle erişim için `FrozenDictionary` lazy.
 - **Kabul testi:** `FindActivity` yok → exception; `GetOutgoing` sıra şema sırasıyla aynı.
@@ -85,7 +86,7 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). Bu görevler
 - **Adımlar:**
   1. `System.Text.Json` ayarları: camelCase, string enum, `Disallow` bilinmeyen alan, `WorkDuration` için `JsonConverter`.
   2. `Parse(string json) : SchemeDefinition`; `Serialize(SchemeDefinition)` round-trip.
-  3. `DefinitionHash`: `designer` ve `schemeId/version/isActive/supersededBy` dışındaki içeriğin kanonik JSON'ının SHA-256'sı (`namespace` ve `visibility` dahil). `SchemeVersion` ve `VersionPattern` converter'ları V-01'den.
+  3. `DefinitionHash`: `designer` ve `schemeId/version/isActive/supersededBy/basedOn` dışındaki içeriğin kanonik JSON'ının SHA-256'sı (`namespace` ve `visibility` dahil). `SchemeVersion` ve `VersionPattern` converter'ları V-01'den.
 - **Kabul testi:** `samples/InvoiceApproval/scheme.json` parse → serialize → parse eşit; bilinmeyen alan → `JsonException`; hash designer değişiminde değişmez.
 
 ### [ ] K-10 · SchemeValidator

@@ -13,13 +13,14 @@ src/
     Abstractions/                      # IWorkflowAction, IWorkflowCondition, IRuleProvider, IExpressionEvaluator, IWorkflowEventSink, IWorkCalendar, ISubjectResolver
     Time/                              # DurationParser ("2 wdays"), WorkCalendar
     Transfer/                          # PackageManifest, PackageWriter/Reader (zip; System.IO.Compression)
+    Diff/                              # SchemeDiff, DiffEntry, ThreeWay (öğe düzeyinde fark, saf)
   WorkflowEngine.Persistence.Abstractions/   # ISchemeStore, INamespaceGrantStore, IChangePackageStore, IReleaseStore, IPackageBlobStore, IProcessStore, ITimerStore, IHistoryStore, IOutboxStore, ICalendarStore, IRuntimeNodeStore, IUnitOfWork
   WorkflowEngine.Persistence.InMemory/
   WorkflowEngine.Persistence.PostgreSql/     # EF Core 10 + Npgsql; WorkflowDbContext, Configurations/, Migrations/
   WorkflowEngine.Runtime/              # WorkflowRuntime, TransitionExecutor, TimerWorker, SlaScheduler, OutboxWorker, HeartbeatService, DI extensions
     Subprocess/                        # CallActivityStarter, SubprocessSignalHandler (v1.1)
     Catalog/                           # SchemeCatalog, NamespaceAuthorizer (tasarım zamanı yetkisi), SchemeResolver, ImpactChecker (versiyon çözümleme, etki kontrolü)
-    Transfer/                          # ChangePackageService, ContextResolver, ReleaseConflictDetector, ImportPlanner (paket, bağlam, geçiş, export/import)
+    Transfer/                          # ChangePackageService, ContextResolver, ReleaseConflictDetector, ImportPlanner (paket, bağlam, geçiş takvimi, export/import); MergeAssistant (v1.1)
   WorkflowEngine.Observability/        # ActivityStay + StageStay yazımı, event sink'ler, OTel metrikleri, sorgu API
   WorkflowEngine.Expressions.NCalc/
   WorkflowEngine.Expressions.DynamicExpresso/
@@ -42,7 +43,7 @@ samples/
 - Süreler: şemada string (`"2 wdays"`, `"30 s"`, `"1 d 3 h"`, `"3600000"` ms), modelde `WorkDuration` record. Parser `Core/Time/DurationParser`.
 - Async: tüm I/O `Task`, her imzada `CancellationToken ct` son parametre. `ConfigureAwait` kullanılmaz (kütüphane ama ASP.NET Core bağlamı yok).
 - DI: `Microsoft.Extensions.DependencyInjection.Abstractions`. Action/Condition/Rule/Evaluator sınıfları container'dan `IServiceProvider.GetRequiredKeyedService` ile ad üzerinden çözülür (keyed services).
-- Hatalar: `WorkflowException` tabanı; alt tipler `SchemeValidationException`, `ConcurrencyException`, `CommandNotAvailableException`, `ActivityNotFoundException`, `SchemeNotFoundException`, `ExpressionException`, `NamespaceAccessDeniedException`, `InvalidNamespacePatternException`, `InvalidVersionPatternException`, `SchemeResolutionException`, `SchemeVersionExistsException`, `SchemeImpactException`, `PackageFormatException`, `ChangePackageSealedException`, `ChangePackageStaleException`, `ChangeNumberConflictException`, `ReleaseConflictException`, `ImportConflictException`, `ChangeContextNotAllowedException`.
+- Hatalar: `WorkflowException` tabanı; alt tipler `SchemeValidationException`, `ConcurrencyException`, `CommandNotAvailableException`, `ActivityNotFoundException`, `SchemeNotFoundException`, `ExpressionException`, `NamespaceAccessDeniedException`, `InvalidNamespacePatternException`, `InvalidVersionPatternException`, `SchemeResolutionException`, `SchemeVersionExistsException`, `SchemeImpactException`, `PackageFormatException`, `EnvironmentRoleException`, `ChangePackageFrozenException`, `ChangePackageStaleException`, `ChangeNumberConflictException`, `ChangeContextClosedException`, `PackageInReleaseException`, `PendingMergesException`, `SourceNotFrozenException`, `AlreadyMergedException`, `ReleaseConflictException`, `ReleaseCutoffException`, `ReleaseClosedException`, `ImportConflictException`.
 - Loglama: `Microsoft.Extensions.Logging`, `LoggerMessage` source generator. Mesajlarda daima `ProcessId`, `SchemeCode`.
 - Metrik: `System.Diagnostics.Metrics`, meter adı `WorkflowEngine`.
 - Test: xUnit + FluentAssertions + NSubstitute. Postgres için Testcontainers. Her görevde "Kabul testi" bölümündeki testler yazılmadan görev bitmez.
@@ -101,6 +102,6 @@ Kurallar:
 7. Bir şey otomatik güncellenmez; `scripts/task-status.sh` (Dalga 0'da yazılır) `concepts/*.md` içindeki işaretleri tarayıp özet tablo basar ve `concepts/README.md` + `README.md §8` ilerleme sayılarını yeniden üretir. Her PR öncesi çalıştırılır; CI'da fark varsa build kırılır.
 
 ## İsimlendirme
-- Tipler İngilizce, referans terminolojisi: `SchemeDefinition`, `SchemeRef`, `SchemeVersion`, `VersionPattern`, `NamespacePattern`, `NamespaceGrant`, `WorkflowPrincipal`, `ImpactReport`, `ChangePackage`, `ChangeItem`, `Release`, `ChangeContext`, `PackageManifest`, `StageDefinition`, `ActivityDefinition`, `TransitionDefinition`, `CommandDefinition`, `ParameterDefinition`, `ActorDefinition`, `TimerDefinition`, `SubprocessDefinition`, `ProcessInstance`, `WorkflowRuntime`.
-- Enum'lar: `ProcessStatus`, `TriggerType`, `TransitionClassifier`, `ConditionType`, `ConcatenationType`, `RestrictionType`, `ParameterPurpose`, `TimerType`, `ActionMode`, `ExceptionHandlerType`, `SubprocessEvent`, `ParentExitPolicy`, `SchemeVisibility`, `NamespacePermission` (flags), `SubjectType`, `ImpactSeverity`, `PackageStatus`, `PackageOrigin`, `ChangeItemKind`, `ContextKind`.
+- Tipler İngilizce, referans terminolojisi: `SchemeDefinition`, `SchemeRef`, `SchemeVersion`, `VersionPattern`, `NamespacePattern`, `NamespaceGrant`, `WorkflowPrincipal`, `ImpactReport`, `ChangePackage`, `ChangeItem`, `Release`, `ChangeContext`, `PackageManifest`, `SchemeDiff`, `DiffEntry`, `StageDefinition`, `ActivityDefinition`, `TransitionDefinition`, `CommandDefinition`, `ParameterDefinition`, `ActorDefinition`, `TimerDefinition`, `SubprocessDefinition`, `ProcessInstance`, `WorkflowRuntime`.
+- Enum'lar: `ProcessStatus`, `TriggerType`, `TransitionClassifier`, `ConditionType`, `ConcatenationType`, `RestrictionType`, `ParameterPurpose`, `TimerType`, `ActionMode`, `ExceptionHandlerType`, `SubprocessEvent`, `ParentExitPolicy`, `SchemeVisibility`, `NamespacePermission` (flags), `SubjectType`, `ImpactSeverity`, `PackageStatus`, `ReleaseStatus`, `PackageOrigin`, `ChangeItemKind`, `ContextKind`, `EnvironmentRole`, `DiffOp`.
 - Tablolar `Workflow*` ön ekiyle, snake_case sütunlar Postgres'te.

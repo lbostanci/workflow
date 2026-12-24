@@ -28,7 +28,7 @@ public interface IWorkflowEventSink
     Task PublishAsync(WorkflowEvent e, CancellationToken ct);
 }
 ```
-Event'ler: `ProcessCreated`, `ActivityEntered`, `ActivityExited` (süreler dahil), `StageEntered`, `StageExited` (süreler dahil; O-06), `TransitionExecuted`, `CommandRejected`, `ProcessFinalized`, `ProcessErrored`, `ProcessTerminated`, `TimerScheduled`, `TimerFired`, `TimerMissed`, `SlaWarning`, `SlaBreached`, `SlaRecovered` (payload'da `stage` dolu ise stage SLA'sı), `OutboxItemFailed`, `LeaseExpired`, `SchemeAccessDenied` (katalog yetki reddi, N-03; `processId = Guid.Empty`), `SchemeActivated`, `SchemeDeactivated`, `SchemeImpactForced` (katalog versiyon işlemleri, V-02; `processId = Guid.Empty`, payload: ref, version, by, findingCount), `ChangePackageCreated`, `ChangePackageSealed`, `ChangePackageExported`, `ChangePackageImported`, `ReleaseSealed`, `ReleaseConflictResolved`, `ReleaseExported`, `ReleaseImported`, `ReleaseActivated` (E-03; `processId = Guid.Empty`); v1.1 (SP-03): `SubprocessStarted`, `SubprocessCompleted`, `SubprocessFailed`, `SubprocessErrored`, `SubprocessResolutionFailed`.
+Event'ler: `ProcessCreated`, `ActivityEntered`, `ActivityExited` (süreler dahil), `StageEntered`, `StageExited` (süreler dahil; O-06), `TransitionExecuted`, `CommandRejected`, `ProcessFinalized`, `ProcessErrored`, `ProcessTerminated`, `TimerScheduled`, `TimerFired`, `TimerMissed`, `SlaWarning`, `SlaBreached`, `SlaRecovered` (payload'da `stage` dolu ise stage SLA'sı), `OutboxItemFailed`, `LeaseExpired`, `SchemeAccessDenied` (katalog yetki reddi, N-03; `processId = Guid.Empty`), `SchemeActivated`, `SchemeDeactivated`, `SchemeImpactForced` (katalog versiyon işlemleri, V-02; `processId = Guid.Empty`, payload: ref, version, by, findingCount), `ChangePackageCreated`, `ChangePackageFrozen`, `ChangePackageCancelled`, `ChangePackageExported`, `ChangePackageImported`, `MergePackageCreated`, `ReleaseCreated`, `ReleaseUpdated`, `ReleaseSealed`, `ReleaseConflictResolved`, `ReleaseExported`, `ReleaseImported`, `ReleaseActivated`, `ReleaseReleased`, `ReleaseCancelled` (E-03; `processId = Guid.Empty`); v1.1 (SP-03): `SubprocessStarted`, `SubprocessCompleted`, `SubprocessFailed`, `SubprocessErrored`, `SubprocessResolutionFailed`.
 
 Ortak zarf: `eventId, type, occurredAt, processId, rootProcessId, parentProcessId, schemeCode, schemeVersion, contextKind, contextNumber, tenantId, activityName, stageName, sequence, payload`. `schemeCode` **tam ad** (`namespace/code`), `schemeVersion` SemVer string (`"1.1.3"`; aynı versiyon adının üzerine yazılmış kayıtlarını ayırmak için payload'da `schemeId` de taşınır); `rootProcessId == processId` ve `parentProcessId == null` kök süreçte; `stageName` stage'siz activity'de null.
 
@@ -57,6 +57,7 @@ Metrikler (`System.Diagnostics.Metrics`):
 | `workflow.transfer.export_total` / `import_total` | counter | kind (Package/Release), result (E-03) |
 | `workflow.transfer.stale_total` | counter | kind (E-03) |
 | `workflow.context.resolutions_total` | counter | kind (Change/Release/Default) (E-03) |
+| `workflow.release.activations_total` | counter | role, forced (E-03) |
 
 Metrik etiketi `scheme` her yerde tam addır (`namespace/code`).
 

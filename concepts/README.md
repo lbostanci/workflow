@@ -13,7 +13,7 @@ Ortak kurallar [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md)'de; yapım sı
 | Scheme | [scheme.md](scheme.md) | Sürecin JSON tanımı; versiyonlanır | [ ] K-04, [ ] K-09, [ ] K-10 |
 | Namespace | [namespace.md](namespace.md) | `namespace/code` kimliği; wildcard grant'larla tasarım zamanı yetkisi | [ ] N-01, [ ] N-02, [ ] N-03 |
 | Versioning | [versioning.md](versioning.md) | SemVer, çoklu aktif versiyon, `1.1.*` desenle çözümleme, etki kontrolü, save-as | [ ] V-01, [ ] V-02 |
-| Change Package | [change-package.md](change-package.md) | Değişiklik paketi, değişiklik bağlamı, geçiş (release), ortamlar arası zip export/import | [ ] E-01, [ ] E-02, [ ] E-03 |
+| Change Package | [change-package.md](change-package.md) | Değişiklik paketi (Freeze), değişiklik bağlamı, geçiş takvimi, birleştirme paketi, ortam rolleri, zip export/import, SchemeDiff | [ ] E-01, [ ] E-02, [ ] E-03, [ ] E-04 ([ ] E-05 v1.1) |
 | Stage | [stage.md](stage.md) | Activity'lerin üstünde gruplama; raporlama ve stage SLA | [ ] K-18, [ ] O-06 |
 | Activity | [activity.md](activity.md) | Sürecin beklediği kararlı adım | [ ] K-01, [ ] R-06, [ ] R-07 |
 | Transition | [transition.md](transition.md) | İki activity arasındaki yönlü geçiş | [ ] K-02, [ ] K-11, [ ] K-13 |

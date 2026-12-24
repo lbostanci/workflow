@@ -26,6 +26,7 @@ Versiyon numarası yok. Her kaydediş yeni `SchemeId`; `IsObsolete` bayrağıyla
 | `isActive` | Çözümlemeye girer mi. Kaydederken `false` doğar; `SetActiveAsync` ile değişir. JSON'da `false`/yok eşdeğer. |
 | `schemeId` | Kaydın GUID'i; instance'lar buna bağlıdır. Üzerine yazmada yeni GUID. |
 | `supersededBy` | (yalnız store/okuma) Bu kaydın üzerine yazan kaydın `schemeId`'si; `null` = bu versiyon adının güncel kaydı. Hash'e girmez. |
+| `basedOn` | "Farklı kaydet"in çıktığı versiyon (`"1.1.3"`); ortak ata bulmak ve üçlü birleştirme için (`SchemeDiff`, E-04). Hash'e girmez; pakete girer. |
 
 Call Activity'de (bkz. [Subprocess](subprocess.md)):
 ```json
@@ -44,7 +45,7 @@ Call Activity'de (bkz. [Subprocess](subprocess.md)):
 
 - `*` yalnız sondan itibaren: `1.*.3`, `*.1.0`, `1.1.*-x`, `^1.1`, `>=1.0` geçersiz (`InvalidVersionPatternException`). Aralık operatörleri (`^`, `~`, `>=`) MVP dışı; wildcard yeterli.
 - **Çözümleme** `Resolve(ref, pattern)`: `(ref, tenant)` altındaki kayıtlardan `isActive && supersededBy is null` olanlar → `pattern.Matches(v)` → SemVer sırasına göre (major, minor, patch sayısal) en yüksek. Boşsa `SchemeResolutionException(ref, pattern)`.
-- **Değişiklik bağlamı:** süreç bir paket/geçiş numarasıyla açılmışsa çözümleme önce o paketin öğelerine bakar; pakette desene uyan versiyon varsa aktiflik aranmadan o kullanılır, yoksa buradaki varsayılan kural. Bkz. [Change Package](change-package.md).
+- **Değişiklik bağlamı** (yalnız `Development` rolündeki ortamda): süreç bir paket/geçiş numarasıyla açılmışsa çözümleme önce o paketin öğelerine bakar; pakette desene uyan versiyon varsa aktiflik aranmadan o kullanılır, yoksa buradaki varsayılan kural. Bkz. [Change Package](change-package.md).
 - **Çözümleme anı:** her zaman kullanım anı. Child instance yaratılırken, `CreateInstance` çağrılırken, göç yapılırken. Sonuç `schemeId` olarak kayda yazılır; sonradan aktif küme değişse bile çalışan instance etkilenmez.
 - B sahibinin aktif/pasif kararı ile A'nın deseni bağımsızdır: B'de aktif `1.0.5` ve `1.1.3` varsa `1.1.*` → `1.1.3`, `1.0.*` → `1.0.5`, `*` → `1.1.3`. A'nın deseni dar tutulması A sahibinin tercihidir.
 - SemVer'in "major kırar" anlamını motor **zorlamaz**; etki kontrolü yalnız somut kırılmayı (parametre adı) yakalar. `*` ve `major`'sız desenler için validator uyarısı (`SCH098`).
@@ -73,7 +74,8 @@ SaveAsync(def, principal, SaveOptions { Overwrite = false, Force = false, Contex
             existing.IsActive → ImpactChecker.Overwrite → HasErrors && !Force → SchemeImpactException
             yeni kayıt (schemeId yeni, isActive = existing.IsActive), existing.SupersededBy = yeni
             cache invalidate (ref)
-  4. Context = Change(n) ise kaydedilen versiyon n paketine öğe olarak eklenir (paket Open değilse adım 1'den önce ChangePackageSealedException; E-03)
+  4. Context = Change(n) ise kaydedilen versiyon n paketine öğe olarak eklenir (paket Open değilse adım 1'den önce ChangePackageFrozenException; E-03)
+  0. (hepsinden önce) EnvironmentRole != Development → EnvironmentRoleException; import yolu bu kontrolü atlayan iç imzayı kullanır (E-03)
 ```
 Host akışı ("save as"): `SuggestNextVersionAsync(ref)` → ekranda düzenlenebilir → `SaveAsync` → `SchemeVersionExistsException` ise onay sor → `Overwrite=true` → `SchemeImpactException` ise raporu göster → vazgeç ya da `Force=true`.
 
@@ -118,16 +120,16 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). V-01 bağım
 - **Adımlar:**
   1. `readonly record struct SchemeVersion(int Major, int Minor, int Patch) : IComparable<SchemeVersion>`: `Parse("1.1.3")` / `TryParse` (regex `^\d+\.\d+\.\d+$`, her parça `int`; başta sıfır yasak: `01.0.0` geçersiz), `ToString()`, sıralama sayısal (`1.1.10 > 1.1.9`), `NextPatch()`.
   2. `VersionPattern`: `Parse(string)` → tam versiyon veya `M.m.*`, `M.*`, `*`; başka her şey `InvalidVersionPatternException`. `Matches(SchemeVersion)`, `IsExact`, `IsUnbounded` (`*`), `CrossesMajor` (`*`). `ToString()` round-trip. `SelectHighest(IEnumerable<SchemeVersion>) : SchemeVersion?` — eşleşenlerin maksimumu.
-  3. `SchemeDefinition.Version: SchemeVersion`, `IsActive: bool = false`, `SupersededBy: Guid? = null` (K-04 sahibine PR veya burada). `DefinitionHash` `version/isActive/supersededBy`'ı **kapsamaz** (K-09).
+  3. `SchemeDefinition.Version: SchemeVersion`, `IsActive: bool = false`, `SupersededBy: Guid? = null`, `BasedOn: SchemeVersion? = null` (K-04 sahibine PR veya burada). `DefinitionHash` `version/isActive/supersededBy/basedOn`'u **kapsamaz** (K-09).
   4. K-09: `SchemeVersion` ve `VersionPattern` için `JsonConverter` (string ↔ tip); `isActive` yoksa `false`.
   5. K-10 kuralları: `SCH022` `version` sözdizimi geçerli (hata); `SCH098` call activity `version` deseni `*` (**uyarı**: major sınırını aşar).
-- **Kabul testi:** `V01_ParsesAndOrders` (`1.1.10 > 1.1.9 > 1.0.99`); `V01_RejectsPrerelease` (`1.0.0-beta`, `01.0.0`, `1.0`); `V01_PatternTable` — yukarıdaki tablo satır satır; `V01_RejectsBadPattern` (`1.*.3`, `*.1.0`, `^1.1`, `>=1.0`); `V01_SelectHighest` (`1.1.*` ∈ {1.0.5, 1.1.3, 1.1.14, 1.2.0} → `1.1.14`; boş → null); `V01_HashIgnoresVersionAndActive`.
+- **Kabul testi:** `V01_ParsesAndOrders` (`1.1.10 > 1.1.9 > 1.0.99`); `V01_RejectsPrerelease` (`1.0.0-beta`, `01.0.0`, `1.0`); `V01_PatternTable` — yukarıdaki tablo satır satır; `V01_RejectsBadPattern` (`1.*.3`, `*.1.0`, `^1.1`, `>=1.0`); `V01_SelectHighest` (`1.1.*` ∈ {1.0.5, 1.1.3, 1.1.14, 1.2.0} → `1.1.14`; boş → null); `V01_HashIgnoresVersionActiveBasedOn`.
 
 ### [ ] V-02 · `SchemeResolver`, `ImpactChecker` ve katalog kayıt/aktif akışları
 - **Girdi:** V-01, N-02 (store imzaları), N-03 (`SchemeCatalog`), SP-02 (`CallActivities`, SCH093 eşleme kontrolü), O-02 (event sink).
 - **Çıktı:** `Runtime/Catalog/SchemeResolver.cs`, `IContextResolver.cs` (yalnız arayüz), `ImpactChecker.cs`, `ImpactReport.cs` (`ImpactFinding`, `ImpactSeverity { Info, Warning, Error }`), `SaveOptions` (`Overwrite`, `Force`, `Context`), `SchemeVersionExistsException`, `SchemeImpactException`; `SchemeCatalog`'a `SaveAsync(def, p, SaveOptions, ct)`, `SetActiveAsync`, `SuggestNextVersionAsync`, `WhoUsesAsync`; event'ler `SchemeActivated`, `SchemeDeactivated`, `SchemeImpactForced`.
 - **Adımlar:**
-  1. `SchemeResolver.ResolveAsync(SchemeRef, VersionPattern, tenantId?, ChangeContext? context, ct) : SchemeDefinition`: `context == null` → `ISchemeStore.ListVersionsAsync(ref, tenantId, onlyActive: true)` → `pattern.SelectHighest` → `GetByIdAsync`; boş → `SchemeResolutionException`. `context != null` → `IContextResolver` (E-03'te gelir; V-02'de yalnız arayüz ve `null` davranışı; kayıtlı implementasyon yoksa `context != null` → `ChangeContextNotAllowedException`). Cache: `(ref, tenant) → aktif header listesi`, kısa TTL + `Invalidate(ref)`; R-17/R-18/SP-03 `GetLatestByRef` yerine bunu kullanır.
+  1. `SchemeResolver.ResolveAsync(SchemeRef, VersionPattern, tenantId?, ChangeContext? context, ct) : SchemeDefinition`: `context == null` → `ISchemeStore.ListVersionsAsync(ref, tenantId, onlyActive: true)` → `pattern.SelectHighest` → `GetByIdAsync`; boş → `SchemeResolutionException`. `context != null` → `IContextResolver` (E-03'te gelir; V-02'de yalnız arayüz ve `null` davranışı; kayıtlı implementasyon yoksa `context != null` → `EnvironmentRoleException`). Cache: `(ref, tenant) → aktif header listesi`, kısa TTL + `Invalidate(ref)`; R-17/R-18/SP-03 `GetLatestByRef` yerine bunu kullanır.
   2. `ImpactChecker.CheckAsync(ref, change, tenantId, ct) : ImpactReport` ve `CheckBatchAsync(IReadOnlyList<(SchemeRef, ImpactChange)>, tenantId, ct)` — dosyadaki "Etki kontrolü" bölümü 1–4 birebir ("dependency inactive" kuralı dahil). `change` = `Activate(SchemeVersion) | Deactivate(SchemeVersion) | Overwrite(SchemeVersion, SchemeDefinition)`. "Sonra" kümesi bellekte hesaplanır, store'a yazılmaz; batch'te tüm değişiklikler tek kümeye uygulanır. Eşleme kontrolü SP-02'nin `SCH093` fonksiyonunu çağırır (`MappingValidator.Check(parentCall, childDef)` olarak SP-02'den dışa alınır; SP-02 sahibine not).
   3. `SchemeCatalog.SaveAsync` dosyadaki "Kayıt akışı" birebir; eski imza `SaveAsync(def, p, ct)` → `SaveOptions` varsayılanıyla çağırır.
   4. `SchemeCatalog.SetActiveAsync` dosyadaki "Aktif/pasif akışı" birebir; `SetObsoleteAsync` kalkar.
