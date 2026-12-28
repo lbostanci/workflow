@@ -174,6 +174,7 @@ Format: `- [Görev] soru — önerilen cevap — tarih — durum (bekliyor | uyg
 - `README.md` — bu dosya
 - `samples/InvoiceApproval/scheme.json` + `README.md` — kabul testlerinin ortak örnek şeması ve kapsadığı özellikler
 - `PROJECT-STRUCTURE.md` — solution yapısı, teknik kurallar, görev şablonu, isimlendirme
+- `SCOPE-CANVAS.md` — kapsam tuvali, epic haritası (EP-01…EP-15), harcanan / kalan efor, kilometre taşları; yönetim özeti, görev kaynağı değil
 - `GAP-ANALYSIS.md` — tasarım eksikleri çalışma listesi (A: MVP boşlukları, B: çok sunucu riskleri, C: süreç); **Dalga 0 başlamadan C3, P-00 claim edilmeden A1–A5, B1, B4 kapanmalı**
 - `concepts/README.md` — kavram dizini; her kavram kendi dosyasında, sonunda **Görevler** bölümü:
   - `concepts/scheme.md`, `namespace.md`, `versioning.md`, `change-package.md`, `stage.md`, `activity.md`, `transition.md`, `command.md`, `parameter.md`, `condition.md`, `actor-rule.md`, `action.md`, `builtin-actions.md`, `timer.md`, `work-calendar.md`, `sla.md`, `process-instance.md`, `workflow-runtime.md`, `persistence.md`, `observability.md`, `expression.md`, `tenant.md`, `subprocess.md`, `annotation-localization.md`

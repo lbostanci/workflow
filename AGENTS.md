@@ -60,6 +60,7 @@ Bu dosya, insan ya da yapay, bu repoda görev alan herkesin **ilk** okuduğu dos
 | `.github/pull_request_template.md` | PR kontrol listesi (kabul testleri, format, mimari testleri, desen uyumu) |
 | `.editorconfig`, `Directory.Build.props`, `tests/WorkflowEngine.Architecture.Tests` | stil ve mimari kilitleri (W0-04); kural buradan zorlanır |
 | `DEVELOPMENT-SPECS.md` | kararların spec paketlerine bölünmüş hâli, görev başına adam-gün, ekip/takvim tahmini; görev tanımı için kaynak değil |
+| `SCOPE-CANVAS.md` | kapsam tuvali ve epic bazlı efor özeti; yönetim için, görev tanımı için kaynak değil |
 | `GAP-ANALYSIS.md` | tasarımda görülen eksikler; her satırın "son karar noktası" görevi var, o görev claim edilmeden satır kapanmalı (§2 kapı kuralı) |
 | `concepts/README.md` | görev dizini (durumlu) |
 | `concepts/*.md` | kavram + görevler |
