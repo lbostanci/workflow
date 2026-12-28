@@ -13,6 +13,7 @@ Bu dosya, insan ya da yapay, bu repoda görev alan herkesin **ilk** okuduğu dos
 ## 2. Görev seçme ve sahiplenme
 - Yalnız **aktif dalgadan** veya önceki dalgaların bitmemiş görevlerinden seç. Sonraki dalgaya geçme.
 - Seçtiğin görevin Girdi'sindeki tüm görevler `[x]` olmalı. Değilse başka görev seç.
+- `GAP-ANALYSIS.md`'de "Son karar noktası" sütunu seçtiğin görevi gösteren bir satır `Açık` ya da `Tartışılıyor` ise görevi **alma**; önce o maddeyi karara bağlat (README §5 protokolü). Özellikle P-00, K-09, K-16, R-01, R-14, P-11 bu kapıya tabidir.
 - **Claim**: ilk işin, kavram dosyasındaki başlığı `[~] @<adın> <tarih>` yapıp commit'lemek. Bu commit sahiplik kilididir; `[~]` olan görevi başkası almaz.
 - Bir agent aynı anda tek görev alır. Kritik yoldaki görevler (README §8 "Kritik yol") öncelikli.
 
@@ -59,6 +60,7 @@ Bu dosya, insan ya da yapay, bu repoda görev alan herkesin **ilk** okuduğu dos
 | `.github/pull_request_template.md` | PR kontrol listesi (kabul testleri, format, mimari testleri, desen uyumu) |
 | `.editorconfig`, `Directory.Build.props`, `tests/WorkflowEngine.Architecture.Tests` | stil ve mimari kilitleri (W0-04); kural buradan zorlanır |
 | `DEVELOPMENT-SPECS.md` | kararların spec paketlerine bölünmüş hâli, görev başına adam-gün, ekip/takvim tahmini; görev tanımı için kaynak değil |
+| `GAP-ANALYSIS.md` | tasarımda görülen eksikler; her satırın "son karar noktası" görevi var, o görev claim edilmeden satır kapanmalı (§2 kapı kuralı) |
 | `concepts/README.md` | görev dizini (durumlu) |
 | `concepts/*.md` | kavram + görevler |
 | `samples/InvoiceApproval/scheme.json` | kabul testlerinin ortak örnek şeması |

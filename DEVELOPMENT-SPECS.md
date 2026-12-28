@@ -28,11 +28,12 @@
 | S11 | Tenant alanı | #8 | T-01 | 5 | 2 | 2 |
 | S12 | Değişiklik paketi, bağlam, geçiş takvimi, taşıma, diff | #26–#31 | E-01, E-02, E-03, E-04 | 3, 4, 7 | 27 | 30 |
 | S13 | Doğrulama, örnek host, yük testi | — | S-01…S-05, örnek host | 9 | 21 | 23 |
-| | **MVP toplamı** | | **70 satır** | | **199.5** | **220.5** |
-| S14 | v1.1: Call Activity yürütme ve MergeAssistant | #21, #31 | SP-03, E-05 | 10 | 12 | 13 |
-| | **MVP + v1.1** | | | | **211.5** | **233.5** |
+| S15 | Yerleşik action paketi (SetParameter, HttpCall, PublishEvent, Log) | #34 | A-01, A-02, A-03 | 7 | 9 | 10 |
+| | **MVP toplamı** | | **73 satır** | | **208.5** | **230.5** |
+| S14 | v1.1: Call Activity yürütme, MergeAssistant, SignalProcess | #21, #31, #34 | SP-03, E-05, A-04 | 10 | 14 | 15.5 |
+| | **MVP + v1.1** | | | | **222.5** | **246** |
 
-Program risk payı (%20) ile **MVP ≈ 265 AG**, MVP + v1.1 ≈ 280 AG. Takvim karşılığı §3.
+Program risk payı (%20) ile **MVP ≈ 275 AG**, MVP + v1.1 ≈ 290 AG. Takvim karşılığı §3.
 
 ## 2. Spec paketleri — ayrıntı
 
@@ -185,27 +186,37 @@ Her paket: amaç, kapsam (kararlar), görevler ve tahminleri, bitti kriteri, ba�
 | Örnek host: Minimal API, `concepts/change-package.md` "Örnek host uçları" tamamı, süreç uçları, `ISubjectResolver` sahte implementasyonu | 5 | motorun parçası değil ama MVP teslimine dahil |
 **Bitti:** README §8 "MVP tamam". **Bağımlılık:** her şey. **Risk:** orta; yük testinde bulunan sorunlar S5/S7'ye geri döner (risk payından karşılanır).
 
-### S14 · v1.1 — 13 AG
+### S15 · Yerleşik action paketi — 10 AG
+**Amaç:** sık dış entegrasyon ve parametre işleri için sıfır C# ile çalışan action'lar; `HttpCall` şema parametreleriyle dış servis çağırır, cevabı parametrelere yazar (karar #34).
+| Görev | AG | Not |
+|---|---|---|
+| A-01 `ParameterTemplate` (şablon + `=`ifade), `IActionParameterSchema`, `SetParameter`, `Log`, `SCH031/032` kayıt anı doğrulaması | 3 | şablon motoru A-02 ve A-03'ün temeli |
+| A-02 `HttpCall` (adlı `HttpClient`, `body` şablon/ifade, `response.map` JSON yol, `onError`, seçici retry, `Idempotency-Key`, örnek şemada `CreditCheck`) | 5 ± 1 | `Microsoft.Extensions.Http`; sahte `HttpMessageHandler` testleri |
+| A-03 `PublishEvent` (`Custom.<ad>` event) | 1 | |
+**Bitti:** `InvoiceApproval` kredi kontrolü hiç C# yazmadan `HttpCall` ile çalışır (`A02_InvoiceApprovalCreditCheckZeroCode`). **Bağımlılık:** S7 (R-11, R-14), S8 (R-12), S9 (R-18 `SetPersistentParametersAsync`), S10 (O-02), S3 (N-03 `SchemeCatalog`). **Risk:** orta; JSON yol ve ifade bağlamı (`$` + parametreler) sınırlarının net tutulması.
+
+### S14 · v1.1 — 15.5 AG
 | Görev | AG | Not |
 |---|---|---|
 | SP-03 Call Activity yaşam döngüsü (`CallActivityStarter`, `SubprocessSignalHandler`, `samples/CreditCheck`) | 6 | |
 | E-05 `MergeAssistant` (önizle / seç / uygula; host uçları) | 6 | E-04 `ThreeWay` üstüne |
+| A-04 `SignalProcess` yerleşik action (başka sürece komut, outbox üzerinden) | 2 | SP-03 sinyal altyapısıyla ortak |
 
 ### v2 backlog (tahmin kaba, spec yazılmadı)
-SP-04 fork/merge 8–12 · T-02 `ITenantContext` + sorgu filtresi 3 · R-19 Localization API 3 · node rol ayrımı ve yetim politikaları 5 · PreExecution 5 · çoklu takvim 3 · namespace metadata 2 · grant taşıma / takvim versiyonlama / `TerminateByContext` / tenant eşleme / `Emergency` yolu 8–10 · history partitioning + bulk API 8. Toplam ≈ 45–55 AG.
+Görev görev tablo ve v3 ile genel toplam §7'de (v2 ≈ 55 AG, v3 ≈ 129 AG görev; tüm kapsam risk payıyla ≈ 560 AG).
 
 ## 3. Takvim: ekip büyüklüğüne göre
 
 Kritik yol (README §8): K-00 → K-02 → K-04 → K-09 → P-00 → P-10 → K-11 → R-02 → R-03 → R-09 → R-04 → S-02 = 3 + 1 + 1.5 + 2 + 3 + 4 + 3 + 2 + 8 + 3 + 3 + 4 = **37.5 AG seri** (K-00 altın görev olarak 3 AG). Ekip ne kadar büyürse büyüsün MVP bundan kısa sürmez; P-11 (12 AG) ve E-03 (15 AG) ikinci ve üçüncü uzun zincirlerdir.
 
-| Ekip | Teorik (220.5 / n) | Kritik yol + kayıp | Beklenen MVP süresi | v1.1 |
+| Ekip | Teorik (230.5 / n) | Kritik yol + kayıp | Beklenen MVP süresi | v1.1 |
 |---|---|---|---|---|
-| 2 geliştirici | 110 AG | — | **~29 hafta** | +2 hafta |
-| 3 geliştirici | 74 AG | — | **~20 hafta** | +1.5 hafta |
-| 4 geliştirici | 55 AG | 37.5 AG'ye yakın | **~15 hafta** | +1 hafta |
-| 6 geliştirici | 37 AG | kritik yol bağlar | **~10 hafta** | +1 hafta |
+| 2 geliştirici | 115 AG | — | **~31 hafta** | +2 hafta |
+| 3 geliştirici | 77 AG | — | **~21 hafta** | +1.5 hafta |
+| 4 geliştirici | 58 AG | 37.5 AG'ye yakın | **~15 hafta** | +1 hafta |
+| 6 geliştirici | 38 AG | kritik yol bağlar | **~10 hafta** | +1 hafta |
 
-Süreler %20 risk payı (220.5 → 265 AG) ve haftada 4.5 etkili gün ile hesaplanmıştır; 6 kişide kritik yol (37.5 × 1.2 ≈ 45 AG) belirleyicidir. Seçilen ekip **3 kişi**; görev dağılımı §3.1'de. Dört kişi verimlilik tepe noktası olurdu (B'nin Dalga 4–5 bloğu bölünür); altıncı kişiden sonra kritik yol beklemesi başlar.
+Süreler %20 risk payı (230.5 → 277 AG) ve haftada 4.5 etkili gün ile hesaplanmıştır; 6 kişide kritik yol (37.5 × 1.2 ≈ 45 AG) belirleyicidir. Seçilen ekip **3 kişi**; görev dağılımı §3.1'de. Dört kişi verimlilik tepe noktası olurdu (B'nin Dalga 4–5 bloğu bölünür); altıncı kişiden sonra kritik yol beklemesi başlar.
 
 ### 3.1 Üç kişilik dağılım (seçilen ekip)
 
@@ -227,41 +238,42 @@ Roller: **A — motor (kritik yol sahibi)**, **B — persistence, değerlendirme
 | | **7** | **17** | **7** |
 | 6 | **R-03 TransitionExecutor (8)** · R-11 ActionRunner (2) · R-15 StatusResolver (2) | — (P-11/P-12 sarkar) | V-02 SchemeResolver + ImpactChecker (6) · O-01 StayWriter (2) · O-06 Stage gözlemlenebilirliği (2) |
 | | **12** | **0** | **10** |
-| 7 | R-08 GetAvailableCommands (2) · R-09 ExecuteCommand (3) · R-04 TimerWorker (3) | R-12 Outbox (3) · R-06 ExceptionHandler (2) | O-04 SlaScheduler (3) · O-05 Sorgu API (4) · R-17 Scheme göçü (3) |
-| | **8** | **5** | **10** |
+| 7 | R-08 GetAvailableCommands (2) · R-09 ExecuteCommand (3) · R-04 TimerWorker (3) · A-01 Şablon + SetParameter + Log (3) | R-12 Outbox (3) · R-06 ExceptionHandler (2) · **A-02 HttpCall (5)** | O-04 SlaScheduler (3) · O-05 Sorgu API (4) · R-17 Scheme göçü (3) · A-03 PublishEvent (1) |
+| | **11** | **10** | **11** |
 | 8 | R-16 SetState/Resume (3) · R-18 Runtime fasadı (3) | R-05 Lease expiry (3) · R-07 Timeout'lar (2) | **E-03 ChangePackageService (15)** |
 | | **6** | **5** | **15** |
-| 9 | S-01 Scenarios altyapısı (3) · S-02 InvoiceApproval senaryoları (4) | S-03 Postgres + SQL Server entegrasyon (3) · S-04 2-node simülasyon (3) · S-05 yük testi (3) · örnek host (5) | — (E-03 sarkar; sonra S-02'ye paket senaryoları) |
-| | **7** | **14** | **0** |
-| **Toplam görev AG** | **61.5** | **71** | **67** |
-| **+%10 entegrasyon** | **67.5** | **78** | **74** |
-| **+%20 risk (≈ hafta, 4.5 gün/hafta)** | **81 AG ≈ 18 hafta** | **94 AG ≈ 21 hafta** | **89 AG ≈ 20 hafta** |
+| 9 | S-01 Scenarios altyapısı (3) · S-02 InvoiceApproval senaryoları (4) · örnek host (5) | S-03 Postgres + SQL Server entegrasyon (3) · S-04 2-node simülasyon (3) · S-05 yük testi (3) | — (E-03 sarkar; sonra S-02'ye paket senaryoları) |
+| | **12** | **9** | **0** |
+| **Toplam görev AG** | **69.5** | **71** | **68** |
+| **+%10 entegrasyon** | **76.5** | **78** | **75** |
+| **+%20 risk (≈ hafta, 4.5 gün/hafta)** | **92 AG ≈ 20 hafta** | **94 AG ≈ 21 hafta** | **90 AG ≈ 20 hafta** |
 
-Toplam 199.5 görev AG = §1 ile aynı. Dalga sayıları "en erken başlangıç"tır; tablo O-05'i ve R-17'yi C'nin sırasında E-03'ten **önce** tutar (E-03 `ListByContextAsync`'i O-05 arayüzüne yazar), bu yüzden C'de Dalga 7/8 yerleri resmi dalgadan farklı görünür.
+Toplam 208.5 görev AG = §1 ile aynı. Yerleşik action'lar (A-01…A-03) Dalga 7'de üç kişiye dağıtıldı; örnek host A'ya geçti (B'nin Dalga 9 yükü dengelendi). Dalga sayıları "en erken başlangıç"tır; tablo O-05'i ve R-17'yi C'nin sırasında E-03'ten **önce** tutar (E-03 `ListByContextAsync`'i O-05 arayüzüne yazar), bu yüzden C'de Dalga 7/8 yerleri resmi dalgadan farklı görünür.
 
 **Bekleme noktaları ve neden böyle:**
-- **A hiç beklemez:** zinciri kendi sütununda (K-00 → K-02 → K-04 → K-09 → P-00 → P-10 → K-11 → R-02 → R-03 → R-09 → R-04 → S-02). R-04 için K-15 (B, Dalga 4) ve R-13/R-14 kendi elinde. A'nın işi 18 haftada biter; MVP süresini B ve C'nin kuyruğu belirler.
+- **A hiç beklemez:** zinciri kendi sütununda (K-00 → K-02 → K-04 → K-09 → P-00 → P-10 → K-11 → R-02 → R-03 → R-09 → R-04 → S-02). R-04 için K-15 (B, Dalga 4) ve R-13/R-14 kendi elinde; A-01 şablon motoru R-11/R-14 bitince, örnek host S-02 ile birlikte. A'nın işi ≈ 20 haftada biter.
 - **B'nin yükü Dalga 4–5'te (37 AG) toplanır:** P-11 P-00 bitince (≈ 4. hafta) başlar, P-12 onun ortak katmanını bekler. Bu blok ≈ 10 hafta sürer; bu sırada A ve C kendi dalgalarını bitirir. B Dalga 7–8'de A'nın R-03'ünden sonra R-12/R-06/R-05/R-07'yi alır, Dalga 9'da en ağır doğrulama yükünü taşır (host dahil 14 AG).
 - **C'nin yükü Dalga 8'de E-03 (15 AG)** — V-02, N-03, O-05 ve R-17 kendi elinde bittikten sonra; E-03'ün tek dış bağımlılığı SP-02 (kendi) ve O-02 (B, Dalga 5, erken biter). E-03 ikiye bölünürse (E-03a paket/bağlam/taşıma 7, E-03b geçiş/birleştirme/aktifleştirme 8) ilk yarı Dalga 7'ye çekilebilir.
 - **İnceleme:** A, B ve C'nin PR'larını; B ve C birbirininkini. K-00 altın görev incelemesi üçünün ortak işi (yarım gün, risk payından).
 
-**Takvim sonucu:** ≈ **20–21 hafta** (B'nin kuyruğu belirler); §3 tablosundaki "3 geliştirici ≈ 20 hafta" satırıyla uyumlu. Dört kişiye çıkılırsa B'nin Dalga 4–5 bloğu ikiye bölünür ve süre ≈ 15 haftaya iner (§3 tablosu).
+**Takvim sonucu:** ≈ **21 hafta** (üç sütun dengede, B'nin Dalga 4–5 bloğu belirler); §3 tablosundaki "3 geliştirici ≈ 21 hafta" satırıyla uyumlu. Dört kişiye çıkılırsa B'nin Dalga 4–5 bloğu ikiye bölünür ve süre ≈ 15 haftaya iner (§3 tablosu).
 
 ## 4. Riskler ve belirsiz tahminler
 | Görev | Tahmin | Belirsizlik | Neden | Azaltma |
 |---|---|---|---|---|
 | P-11 EF ortak katman + PostgreSQL | 14 | ± 3 | EF Core 10, dialect ayrımı, jsonb, migration'lar, 15+ tablo | Dalga 4'te erken başla; sözleşme testleri P-10'da hazır olsun |
 | P-12 SQL Server | 7 | ± 2 | `READPAST` sıralama garantisi, sayaç upsert kilitlenmesi, filtreli index sözdizimi | dialect testlerini P-11 ile aynı sınıftan türet; CI'da baştan iki konteyner |
+| A-02 HttpCall | 5 | ± 1 | JSON yol + ifade bağlamı, `onError` sınıflandırması, outbox yazımında `SetPersistentParametersAsync` yarışı | şema alanlarını `JsonParameterSchema` ile kilitle; sahte handler ile tablo-sürümlü testler |
 | E-03 ChangePackageService | 15 | ± 4 | 30 metot, 4 durum makinesi, 3 ortam simülasyonu | iki PR'a böl (E-03a/E-03b); hikâye adımlarını test olarak önce yaz |
 | R-03 TransitionExecutor | 8 | ± 2 | lease, auto zincir, hata yolu, history tek yerde | tek kişi, dalga 6'da başka iş verme; R-11/R-15/O-01 arayüzden |
 | K-10 Validator | 4 | ± 1 | ~30 kural, `schemeLookup` kancası | kuralları tablo-sürümlü test et |
 | V-02 ImpactChecker | 6 | ± 1 | parent tarama maliyeti, eşleme kontrolü | `CheckBatch` ile tek tarama; büyük katalogta ölçüm S-05'e |
 | S-05 Yük testi | 3 | ± 1 | bulunan sorun başka spec'e döner | risk payından karşılanır |
 
-Toplam belirsizlik ≈ ± 14 AG; %20 risk payı (≈ 43 AG) bunu ve S-05'in geri dönüşlerini kapsar.
+Toplam belirsizlik ≈ ± 15 AG; %20 risk payı (≈ 46 AG) bunu ve S-05'in geri dönüşlerini kapsar.
 
 ## 5. Teslim sırası (spec düzeyinde)
-S0 → S1 (+S3, S4 başlangıçları, O-03) → S5 (P-00, P-10) + S6 + S2 → S7 → S8 + S10 + S12 → S9 → S13 → S14. Her spec'in bitişi README §8'de bir dalga kilometre taşına denk gelir; ilerleme `scripts/task-status.sh` ile görev düzeyinde izlenir, spec düzeyinde bu tablo elle güncellenir.
+S0 → S1 (+S3, S4 başlangıçları, O-03) → S5 (P-00, P-10) + S6 + S2 → S7 → S8 + S10 + S12 + S15 → S9 → S13 → S14. Her spec'in bitişi README §8'de bir dalga kilometre taşına denk gelir; ilerleme `scripts/task-status.sh` ile görev düzeyinde izlenir, spec düzeyinde bu tablo elle güncellenir.
 
 ## 6. Yapılacak işler listesi (düz dilde)
 Her satır bir görev; "Ne yapılacak" teknik olmayan okuyucu için, ayrıntı kavram dosyasında. Kim = §3.1 dağılımı (A motor, B persistence/altyapı, C katalog/paket/gözlem). AG = görev tahmini.
@@ -327,17 +339,78 @@ Her satır bir görev; "Ne yapılacak" teknik olmayan okuyucu için, ayrıntı k
 | 57 | 7 | O-04 SlaScheduler | SLA eşik zamanlayıcıları ve ihlal olayı | C | 3 |
 | 58 | 7 | O-05 Sorgu API | Kalış, olay ve değişiklik bağlamı sorguları | C | 4 |
 | 59 | 7 | R-17 Scheme göçü | Çalışan süreci yeni şema versiyonuna taşıma | C | 3 |
-| 60 | 8 | R-16 SetState / Resume | Süreci elle belirli adıma alma, duranı devam ettirme | A | 3 |
-| 61 | 8 | R-18 Runtime fasadı | Dışarıya açılan tek API yüzeyi ve sorgu metotları | A | 3 |
-| 62 | 8 | R-05 Lease expiry | Çöken node'un işini devralma | B | 3 |
-| 63 | 8 | R-07 Timeout'lar | Çalışma ve bekleme zaman aşımları | B | 2 |
-| 64 | 8 | E-03 ChangePackageService | Paket yaşam döngüsü, test bağlamı, geçiş takvimi, birleştirme, export/import, toplu aktifleştirme | C | 15 |
-| 65 | 9 | S-01 Scenarios altyapısı | JSON senaryo → beklenen durum test çatısı | A | 3 |
-| 66 | 9 | S-02 InvoiceApproval senaryoları | Örnek süreç için tam senaryo seti (12+) | A | 4 |
-| 67 | 9 | S-03 Postgres + SQL Server entegrasyon | Aynı testler gerçek iki veritabanında | B | 3 |
-| 68 | 9 | S-04 2-node simülasyon | İki motor aynı DB'de; zamanlayıcı/outbox çift çalışmıyor | B | 3 |
-| 69 | 9 | S-05 Yük testi | 10k süreç, zamanlayıcı gecikmesi ölçümü | B | 3 |
-| 70 | 9 | Örnek host | Minimal API örnek uygulama; şema, süreç, paket, geçiş uçları | B | 5 |
-| | | **MVP toplamı** | | | **199.5** |
-| 71 | 10 | SP-03 Call Activity yaşam döngüsü | Bileşen alt sürecin gerçekten açılması, sonucunun parent'a dönmesi | v1.1 | 6 |
-| 72 | 10 | E-05 MergeAssistant | Birleştirme yardımcısı: taban seç, farkları göster, seçerek uygula | v1.1 | 6 |
+| 60 | 7 | A-01 Şablon + SetParameter + Log | `{Param}` şablonu ve `=` ifadesi; parametre yazan ve log atan yerleşik action'lar; kayıt anı parametre doğrulaması | A | 3 |
+| 61 | 7 | A-02 HttpCall | Sıfır kodla dış HTTP servisi çağır: şablonlu istek, cevabı JSON yolla parametrelere yaz, hatayı parametreye yaz, seçici tekrar | B | 5 |
+| 62 | 7 | A-03 PublishEvent | Şemadan özel olay yayınla | C | 1 |
+| 63 | 8 | R-16 SetState / Resume | Süreci elle belirli adıma alma, duranı devam ettirme | A | 3 |
+| 64 | 8 | R-18 Runtime fasadı | Dışarıya açılan tek API yüzeyi ve sorgu metotları | A | 3 |
+| 65 | 8 | R-05 Lease expiry | Çöken node'un işini devralma | B | 3 |
+| 66 | 8 | R-07 Timeout'lar | Çalışma ve bekleme zaman aşımları | B | 2 |
+| 67 | 8 | E-03 ChangePackageService | Paket yaşam döngüsü, test bağlamı, geçiş takvimi, birleştirme, export/import, toplu aktifleştirme | C | 15 |
+| 68 | 9 | S-01 Scenarios altyapısı | JSON senaryo → beklenen durum test çatısı | A | 3 |
+| 69 | 9 | S-02 InvoiceApproval senaryoları | Örnek süreç için tam senaryo seti (12+) | A | 4 |
+| 70 | 9 | S-03 Postgres + SQL Server entegrasyon | Aynı testler gerçek iki veritabanında | B | 3 |
+| 71 | 9 | S-04 2-node simülasyon | İki motor aynı DB'de; zamanlayıcı/outbox çift çalışmıyor | B | 3 |
+| 72 | 9 | S-05 Yük testi | 10k süreç, zamanlayıcı gecikmesi ölçümü | B | 3 |
+| 73 | 9 | Örnek host | Minimal API örnek uygulama; şema, süreç, paket, geçiş uçları; sahte kredi servisi | A | 5 |
+| | | **MVP toplamı** | | | **208.5** |
+| 74 | 10 | SP-03 Call Activity yaşam döngüsü | Bileşen alt sürecin gerçekten açılması, sonucunun parent'a dönmesi | v1.1 | 6 |
+| 75 | 10 | E-05 MergeAssistant | Birleştirme yardımcısı: taban seç, farkları göster, seçerek uygula | v1.1 | 6 |
+| 76 | 10 | A-04 SignalProcess | Yerleşik action: başka bir sürece komut gönder | v1.1 | 2 |
+
+## 7. Tüm kapsam maliyeti (MVP + v1.1 + v2 + v3)
+MVP §1–§6'da görev düzeyinde; v1.1 görevleri kavram dosyalarında tanımlı; v2 ve v3 için spec yazılmadı, tahminler **büyüklük mertebesi**dir ve belirsizlik payı daha yüksektir (v2 %30, v3 %30; Designer ± %50). Sayılar AG.
+
+### 7.1 v1.1 — MVP'nin hemen ardından (Dalga 10)
+| Görev | Ne | AG |
+|---|---|---|
+| SP-03 Call Activity yaşam döngüsü | Bileşen alt süreç gerçekten açılır, `inputs/outputs` eşlenir, sonucu parent'ı ilerletir; `onParentExit`; `samples/CreditCheck`, `InvoiceApproval/scheme.v2.json` | 6 |
+| E-05 MergeAssistant | Birleştirme paketinde bekleyen şema için taban seç, farkları göster, seçerek uygula | 6 |
+| A-04 SignalProcess | Yerleşik action: başka bir sürece komut gönderme (outbox üzerinden, alt süreç sinyaliyle ortak altyapı) | 2 |
+| **v1.1 görev toplamı** | | **14** |
+| +%10 entegrasyon | | 15.5 |
+| +%20 risk | | **18.5** |
+
+### 7.2 v2 — spec yazılacak
+| Konu | Ne | AG | Belirsizlik |
+|---|---|---|---|
+| SP-04 Fork / merge | Paralel child'lar, parametre kopyalama ve birleştirme stratejileri, `MergeViaSetState`, çocuk silme | 10 | ± 4 |
+| T-02 Tenant bağlamı | `ITenantContext`, otomatik sorgu filtresi, tenant başına katalog / ifade izin listesi / takvim | 5 | ± 2 |
+| R-19 Localization API | Şema metinlerinin dile göre çözümlenmesi, kültür fallback'i | 3 | ± 1 |
+| Node rol ayrımı + yetim politikaları | Yalnız komut / yalnız timer / yalnız outbox node'ları, `IProcessRestorer` ile özelleştirilebilir kurtarma | 5 | ± 2 |
+| PreExecution (simülasyon) | `preExecutionImplementation` ile "ne olurdu" koşusu, kalıcı değişiklik yok, rapor | 5 | ± 2 |
+| Çoklu takvim | Activity / timer / SLA düzeyinde takvim seçimi, takvim öncelik kuralı | 3 | ± 1 |
+| Namespace v2 | Namespace meta tablosu, `Execute` izni (çalışma zamanı), deny grant'ı | 4 | ± 1 |
+| Versiyonlama v2 | Aralık operatörleri `^`, `~`, ön-sürüm etiketi (`1.2.0-beta`), pasif parent taraması etki raporunda | 4 | ± 1 |
+| Değişiklik paketi v2 | Grant taşıma varsayılanı (1), takvim versiyonlama (3), ortam sırası zorlama (1), `TerminateByContext` (2), paket içinde tenant eşleme (2), prod acil düzeltme yolu `Emergency` izni (3) | 12 | ± 4 |
+| HttpCall v2 | Sayfalama, XML cevap, `[*]` JSON yol | 4 | ± 1 |
+| **v2 görev toplamı** | | **55** | ± 19 |
+| +%10 entegrasyon | | 60.5 | |
+| +%30 risk | | **≈ 79** | |
+
+### 7.3 v3 — ürünleşme
+| Konu | Ne | AG | Belirsizlik |
+|---|---|---|---|
+| History / stay partitioning + retention | Zaman bölümlü tablolar, arşivleme ve silme politikaları, sorgu API'si bölüm farkında | 6 | ± 2 |
+| Bulk API | Toplu komut, toplu sorgu, toplu şema göçü; sayfalı ve iptal edilebilir | 5 | ± 2 |
+| Diğer veritabanı sağlayıcıları | MySQL, Oracle, SQLite: her biri yalnız `ISqlDialect` + migration + Testcontainers CI (≈ 5 × 3) | 15 | ± 5 |
+| HTTP API servisi | ASP.NET Core Minimal API: runtime + katalog + paket / geçiş uçlarının tamamı, kimlik doğrulama / `ISubjectResolver`, OpenAPI, API sürümleme, rate limit, tenant başlığı, dağıtım paketi (container) | 25 | ± 8 |
+| İstemci SDK'ları | .NET ve TypeScript istemcileri (OpenAPI'den üretim + el yazımı sarmalayıcı) | 8 | ± 3 |
+| Designer | Web tasarımcı (React): şema çizimi (activity / transition / stage), özellik panelleri, canlı doğrulama (SCH kodları), versiyon ve diff görünümü, değişiklik paketi / geçiş takvimi ekranları, yetkiye göre yüzey; motor dışı ayrı yetkinlik (frontend) | 70 | ± 35 |
+| **v3 görev toplamı** | | **129** | ± 55 |
+| +%10 entegrasyon | | 142 | |
+| +%30 risk | | **≈ 185** | |
+
+### 7.4 Genel toplam
+| Kapsam | Görev AG | +%10 entegrasyon | Risk payıyla | 3 kişiyle süre (4.5 gün/hafta) | Birikimli |
+|---|---|---|---|---|---|
+| MVP (Dalga 0–9) | 208.5 | 230.5 | 277 (%20) | ≈ 21 hafta | 21 hafta |
+| v1.1 (Dalga 10) | 14 | 15.5 | 18.5 (%20) | ≈ 1.5 hafta | 22.5 hafta |
+| v2 | 55 | 60.5 | 79 (%30) | ≈ 6 hafta | 28.5 hafta |
+| v3 | 129 | 142 | 185 (%30) | ≈ 14 hafta | ≈ 42.5 hafta |
+| **Tümü** | **406.5** | **448.5** | **≈ 560** | | **≈ 42 hafta ≈ 10 ay** |
+
+Notlar:
+- v3'ün yarısından fazlası Designer'dır ve frontend yetkinliği ister; mevcut üç kişilik .NET ekibine eklenmezse v3 süresi uzar ya da Designer dışarıdan alınır. Designer çıkarılırsa v3 ≈ 75 AG risk payıyla, tüm kapsam ≈ 450 AG ≈ 33 hafta.
+- v2 ve v3 kalemleri kavram dosyasına yazıldıkça §2 biçiminde spec'e dönüşür ve bu tablodaki sayı güncellenir; o zamana kadar bütçe için üst sınır olarak okunmalı.
+- HTTP API servisi ve Designer motorun değil ürünün parçasıdır; ayrı repo / ayrı teslim planı makul.

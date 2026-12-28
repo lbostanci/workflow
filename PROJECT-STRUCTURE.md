@@ -26,6 +26,7 @@ src/
   WorkflowEngine.Observability/        # ActivityStay + StageStay yazımı, event sink'ler, OTel metrikleri, sorgu API
   WorkflowEngine.Expressions.NCalc/
   WorkflowEngine.Expressions.DynamicExpresso/
+  WorkflowEngine.Actions.Builtin/      # SetParameter, HttpCall, PublishEvent, Log; JsonParameterSchema; Microsoft.Extensions.Http yalnız burada
 tests/
   WorkflowEngine.Core.Tests/           # saf birim testleri
   WorkflowEngine.Runtime.Tests/        # InMemory store ile senaryo testleri
@@ -47,7 +48,7 @@ samples/
 - Süreler: şemada string (`"2 wdays"`, `"30 s"`, `"1 d 3 h"`, `"3600000"` ms), modelde `WorkDuration` record. Parser `Core/Time/DurationParser`.
 - Async: tüm I/O `Task`, her imzada `CancellationToken ct` son parametre. `ConfigureAwait` kullanılmaz (kütüphane ama ASP.NET Core bağlamı yok).
 - DI: `Microsoft.Extensions.DependencyInjection.Abstractions`. Action/Condition/Rule/Evaluator sınıfları container'dan `IServiceProvider.GetRequiredKeyedService` ile ad üzerinden çözülür (keyed services).
-- Hatalar: `WorkflowException` tabanı; alt tipler `SchemeValidationException`, `ConcurrencyException`, `CommandNotAvailableException`, `ActivityNotFoundException`, `SchemeNotFoundException`, `ExpressionException`, `NamespaceAccessDeniedException`, `InvalidNamespacePatternException`, `InvalidVersionPatternException`, `SchemeResolutionException`, `SchemeVersionExistsException`, `SchemeImpactException`, `PackageFormatException`, `EnvironmentRoleException`, `ChangePackageFrozenException`, `ChangePackageStaleException`, `ChangeNumberConflictException`, `ChangeContextClosedException`, `PackageInReleaseException`, `PendingMergesException`, `SourceNotFrozenException`, `AlreadyMergedException`, `ReleaseConflictException`, `ReleaseCutoffException`, `ReleaseClosedException`, `ImportConflictException`.
+- Hatalar: `WorkflowException` tabanı; alt tipler `SchemeValidationException`, `ConcurrencyException`, `ProcessNotMutableException`, `CommandNotAvailableException`, `ActivityNotFoundException`, `SchemeNotFoundException`, `ExpressionException`, `NamespaceAccessDeniedException`, `InvalidNamespacePatternException`, `InvalidVersionPatternException`, `SchemeResolutionException`, `SchemeVersionExistsException`, `SchemeImpactException`, `PackageFormatException`, `TemplateParameterMissingException`, `ActionParameterException`, `HttpCallFailedException` (`IsRetryable`), `EnvironmentRoleException`, `ChangePackageFrozenException`, `ChangePackageStaleException`, `ChangeNumberConflictException`, `ChangeContextClosedException`, `PackageInReleaseException`, `PendingMergesException`, `SourceNotFrozenException`, `AlreadyMergedException`, `ReleaseConflictException`, `ReleaseCutoffException`, `ReleaseClosedException`, `ImportConflictException`.
 - Loglama: `Microsoft.Extensions.Logging`, `LoggerMessage` source generator. Mesajlarda daima `ProcessId`, `SchemeCode`.
 - Metrik: `System.Diagnostics.Metrics`, meter adı `WorkflowEngine`.
 - Stil ve mimari **makineyle zorlanır** (karar #33, W0-04): `.editorconfig` kuralları `error`, `EnforceCodeStyleInBuild`, `AnalysisMode=All`, CI'da `dotnet format --verify-no-changes`, `tests/WorkflowEngine.Architecture.Tests`. Yazım deseni `PATTERNS.md`'den kopyalanır. Dil: kod/log/exception İngilizce, `//` yorum Türkçe ve yalnız "neden"; XML doc yalnız public API.
@@ -62,6 +63,7 @@ samples/
 | Model | `System.Collections.Immutable`, `FrozenDictionary` | değişmez şema |
 | DI | `Microsoft.Extensions.DependencyInjection.Abstractions` | keyed services ile ad → implementasyon |
 | Hosting | `Microsoft.Extensions.Hosting.Abstractions` | `BackgroundService` worker'lar |
+| HTTP istemci | `Microsoft.Extensions.Http` (`IHttpClientFactory`) | yalnız `Actions.Builtin` (`HttpCall`); adlı istemciler host'ta tanımlanır (karar #34) |
 | Loglama | `Microsoft.Extensions.Logging.Abstractions` | `LoggerMessage` source generator |
 | Eşzamanlılık | `System.Threading.Channels` | bounded worker pool |
 | Telemetri | `System.Diagnostics.Metrics`, `ActivitySource` | OTel uyumlu; exporter uygulamanın |
@@ -83,7 +85,7 @@ Persistence.* ─┘                                            ▲
 ```
 
 ## Görev şablonu (her kavram dosyasında)
-Her görev şu başlıkları içerir: **Girdi** (hangi dosyalar/arayüzler hazır olmalı), **Çıktı** (hangi tipler/dosyalar üretilir), **Adımlar**, **Kabul testi**. Görev kimliği `K-nn` (Core), `P-nn` (Persistence), `R-nn` (Runtime), `O-nn` (Observability), `X-nn` (Expressions), `T-nn` (Tenant), `SP-nn` (Subprocess), `N-nn` (Namespace), `V-nn` (Versioning), `E-nn` (Change Package / Export-Import), `S-nn` (Scenarios) — README karar #14.
+Her görev şu başlıkları içerir: **Girdi** (hangi dosyalar/arayüzler hazır olmalı), **Çıktı** (hangi tipler/dosyalar üretilir), **Adımlar**, **Kabul testi**. Görev kimliği `K-nn` (Core), `P-nn` (Persistence), `R-nn` (Runtime), `O-nn` (Observability), `X-nn` (Expressions), `T-nn` (Tenant), `SP-nn` (Subprocess), `N-nn` (Namespace), `V-nn` (Versioning), `E-nn` (Change Package / Export-Import), `A-nn` (Builtin Actions), `S-nn` (Scenarios) — README karar #14.
 
 ## Görev durumu takibi (zorunlu)
 
@@ -108,6 +110,6 @@ Kurallar:
 7. Bir şey otomatik güncellenmez; `scripts/task-status.sh` (Dalga 0'da yazılır) `concepts/*.md` içindeki işaretleri tarayıp özet tablo basar ve `concepts/README.md` + `README.md §8` ilerleme sayılarını yeniden üretir. Her PR öncesi çalıştırılır; CI'da fark varsa build kırılır.
 
 ## İsimlendirme
-- Tipler İngilizce, referans terminolojisi: `SchemeDefinition`, `SchemeRef`, `SchemeVersion`, `VersionPattern`, `NamespacePattern`, `NamespaceGrant`, `WorkflowPrincipal`, `ImpactReport`, `ChangePackage`, `ChangeItem`, `Release`, `ChangeContext`, `PackageManifest`, `SchemeDiff`, `DiffEntry`, `StageDefinition`, `ActivityDefinition`, `TransitionDefinition`, `CommandDefinition`, `ParameterDefinition`, `ActorDefinition`, `TimerDefinition`, `SubprocessDefinition`, `ProcessInstance`, `WorkflowRuntime`.
+- Tipler İngilizce, referans terminolojisi: `SchemeDefinition`, `SchemeRef`, `SchemeVersion`, `VersionPattern`, `NamespacePattern`, `NamespaceGrant`, `WorkflowPrincipal`, `ImpactReport`, `ChangePackage`, `ChangeItem`, `Release`, `ChangeContext`, `PackageManifest`, `SchemeDiff`, `DiffEntry`, `ParameterTemplate`, `JsonParameterSchema`, `HttpCallParameters`, `StageDefinition`, `ActivityDefinition`, `TransitionDefinition`, `CommandDefinition`, `ParameterDefinition`, `ActorDefinition`, `TimerDefinition`, `SubprocessDefinition`, `ProcessInstance`, `WorkflowRuntime`.
 - Enum'lar: `ProcessStatus`, `TriggerType`, `TransitionClassifier`, `ConditionType`, `ConcatenationType`, `RestrictionType`, `ParameterPurpose`, `TimerType`, `ActionMode`, `ExceptionHandlerType`, `SubprocessEvent`, `ParentExitPolicy`, `SchemeVisibility`, `NamespacePermission` (flags), `SubjectType`, `ImpactSeverity`, `PackageStatus`, `ReleaseStatus`, `PackageOrigin`, `ChangeItemKind`, `ContextKind`, `EnvironmentRole`, `DiffOp`.
 - Tablolar `workflow_*` ön ekiyle, snake_case sütunlar her sağlayıcıda (`EFCore.NamingConventions`); sağlayıcıya özgü tip adları yalnız `ISqlDialect.ConfigureTypes`'ta.

@@ -37,7 +37,20 @@ public interface IWorkflowAction
 ## Outbox worker
 - Her node'da çalışır; kilitli batch claim (`ISqlDialect.ClaimOutbox`; timer worker ile aynı desen).
 - Process başına `sequence` sırası korunur.
-- Action çalışırken instance **kilitlenmez**; action instance parametresi yazmak isterse `SetPersistentParameterAsync` ile optimistic update yapar.
+- Action çalışırken instance **kilitlenmez**; action instance parametresi yazmak isterse `WorkflowRuntime.SetPersistentParameterAsync` ile optimistic update yapar (`false` dönerse geçiş sürüyordur, kısa bekleyip tekrar dener; `ActionContext.Parameters.Set` outbox modunda **kullanılamaz**, `InvalidOperationException`).
+- `Auto` transition yalnız geçiş zincirinde değerlendirilir; outbox action sonucu süreci **kendiliğinden ilerletmez**.
+
+## Dış API çağrısı ve state güncelleme deseni
+| Adım | inline | outbox |
+|---|---|---|
+| Çağrı | geçiş transaction'ı içinde, `ExecutionTimeout` ile | ayrı worker'da, retry/backoff ile; süreç bu sırada `Idled` |
+| Sonucu yazma | `ctx.Parameters.Set("CreditOk", true, Persistent)` → aynı transaction'da kaydedilir | `runtime.SetPersistentParameterAsync(processId, "CreditOk", true, ct)` → optimistic, `Version++` |
+| Süreci ilerletme | aynı activity'den çıkan `Auto` transition'lar (`CreditOk == true` / `Otherwise`) zincirde çalışır | `Command` tetikleyicili transition (örn. `CreditCheckCompleted`, restriction `system` aktörü) + `runtime.ExecuteCommandAsync(cmd, "system", ct)`; webhook'la dönen API'de aynı iki çağrıyı callback endpoint'i yapar |
+| Hata | `exceptionsHandlers` (`Retry`, `SetActivity`, `SetState`, `Ignore`) | `retry` tükenince `OutboxItemFailed` event, süreç activity'de kalır; operatör `SetState` |
+| Idempotency | uygulamanın; anahtar `processId` + `transition` | uygulamanın; anahtar `processId` + outbox kayıt kimliği (`ActionContext.OutboxItemId`) |
+Kural: dış sisteme giden her çağrı `outbox`; yalnız motor içi, hızlı ve idempotent işler `inline`.
+
+Çoğu dış çağrı için kod yazmak gerekmez: yerleşik `HttpCall` action'ı (`client`, `url` şablonu, `body`, `response.map`, `onError`) bu deseni şema parametreleriyle uygular; `SetParameter`, `PublishEvent`, `Log` de yerleşiktir. Bkz. [Builtin Actions](builtin-actions.md).
 
 ## MVP durumu
 İki mod da MVP'de (karar #9).

@@ -22,6 +22,7 @@ Ortak kurallar [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md)'de; yapım sı
 | Condition | [condition.md](condition.md) | Geçişin ateşlenip ateşlenmeyeceği | [ ] K-12, [ ] K-14 |
 | Actor / Rule | [actor-rule.md](actor-rule.md) | Geçişi kimin ateşleyebileceği | [ ] K-07, [ ] R-10 |
 | Action | [action.md](action.md) | Activity'ye girişte çalışan kod (inline / outbox) | [ ] R-11, [ ] R-12 |
+| Builtin Actions | [builtin-actions.md](builtin-actions.md) | Yerleşik `SetParameter`, `HttpCall`, `PublishEvent`, `Log`; şablon + ifade; `SCH031/032` | [ ] A-01, [ ] A-02, [ ] A-03 ([ ] A-04 v1.1) |
 | Timer | [timer.md](timer.md) | Zamanla tetiklenen geçiş | [ ] K-00, [ ] K-08, [ ] K-15, [ ] R-04 |
 | Work Calendar | [work-calendar.md](work-calendar.md) | İş günü/saat tanımı | [ ] K-16, [ ] R-13 |
 | SLA | [sla.md](sla.md) | Adımda beklenen süre ve eşikleri | [ ] O-04 |

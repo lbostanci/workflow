@@ -49,7 +49,7 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md).
 - **Adımlar:**
   1. `EvaluationContext(ParameterBag Parameters, SystemParameters System, IWorkCalendar Calendar)` — expression'lara verilen sözlük: `Parameters` + `System` birleşik, `Now` dahil.
   2. `ConditionContext : EvaluationContext` + `TransitionDefinition Transition`, `NamedReference Reference`.
-  3. `ActionContext : EvaluationContext` + `ProcessInstanceInfo Process` (ProcessId, SchemeCode, CurrentActivity, IdentityId…), `NamedReference Reference`, `IParameterWriter Parameters` (Set yetkisi).
+  3. `ActionContext : EvaluationContext` + `ProcessInstanceInfo Process` (ProcessId, SchemeCode, CurrentActivity, IdentityId…), `NamedReference Reference`, `IParameterWriter Parameters` (Set yetkisi; outbox modunda `Set` → `InvalidOperationException`), `ActionMode Mode`, `Guid? OutboxItemId` (yalnız outbox; idempotency anahtarı).
   4. `RuleContext : EvaluationContext` + `ProcessInstanceInfo`, `NamedReference Reference`.
   5. Arayüzler dosyadaki imzalarla; hepsinde `CancellationToken ct` son parametre.
   6. `IConditionResolver`, `IActionResolver`, `IRuleProviderResolver`, `IExpressionEvaluatorResolver` — ad → implementasyon (`GetRequiredKeyedService`).
