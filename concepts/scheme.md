@@ -82,12 +82,13 @@ Ortak kurallar: [../PROJECT-STRUCTURE.md](../PROJECT-STRUCTURE.md). Bu görevler
 
 ### [ ] K-09 · JSON parser
 - **Girdi:** K-04.
-- **Çıktı:** `Core/Parsing/SchemeJsonParser.cs`, `SchemeJsonOptions`.
+- **Çıktı:** `Core/Parsing/SchemeJsonParser.cs`, `SchemeJsonOptions`; `schemas/scheme.schema.json` (bağlayıcı JSON Schema sözleşmesi, karar #35) parser ile senkron tutulur.
 - **Adımlar:**
-  1. `System.Text.Json` ayarları: camelCase, string enum, `Disallow` bilinmeyen alan, `WorkDuration` için `JsonConverter`.
+  1. `System.Text.Json` ayarları: camelCase, string enum (okurken büyük/küçük harfe duyarsız; yazarken `scheme.schema.json`'daki kanonik biçim: parametre `type`, `visibility`, `mode`, `backoff` küçük harf, diğer enum'lar PascalCase), `Disallow` bilinmeyen alan, `WorkDuration` için `JsonConverter`.
   2. `Parse(string json) : SchemeDefinition`; `Serialize(SchemeDefinition)` round-trip.
   3. `DefinitionHash`: `designer` ve `schemeId/version/isActive/supersededBy/basedOn` dışındaki içeriğin kanonik JSON'ının SHA-256'sı (`namespace` ve `visibility` dahil). `SchemeVersion` ve `VersionPattern` converter'ları V-01'den.
-- **Kabul testi:** `samples/InvoiceApproval/scheme.json` parse → serialize → parse eşit; bilinmeyen alan → `JsonException`; hash designer değişiminde değişmez.
+  4. Model değişince `schemas/scheme.schema.json` aynı PR'da güncellenir; `scripts/validate-scheme.py` (CI, W0-02) örnek şemayı doğrular. .NET içinde JSON Schema doğrulaması yok (bağımlılık kararı README §5).
+- **Kabul testi:** `samples/InvoiceApproval/scheme.json` parse → serialize → parse eşit; bilinmeyen alan → `JsonException`; hash designer değişiminde değişmez; `K09_SerializedSampleMatchesJsonSchema` — serialize çıktısı `scheme.schema.json`'a uyar (test `scripts/validate-scheme.py`'yi çalıştırır; python yoksa `Skip`).
 
 ### [ ] K-10 · SchemeValidator
 - **Girdi:** K-04, K-09, `IExpressionEvaluator` arayüzü (K-12).

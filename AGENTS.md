@@ -65,5 +65,7 @@ Bu dosya, insan ya da yapay, bu repoda görev alan herkesin **ilk** okuduğu dos
 | `concepts/README.md` | görev dizini (durumlu) |
 | `concepts/*.md` | kavram + görevler |
 | `samples/InvoiceApproval/scheme.json` | kabul testlerinin ortak örnek şeması |
+| `schemas/scheme.schema.json` | şema JSON biçiminin bağlayıcı tanımı (karar #35); model değişince aynı PR'da güncellenir |
+| `scripts/validate-scheme.py` | örnek şemayı JSON Schema'ya karşı doğrular (CI adımı) |
 | `scripts/task-status.sh` | durum özetini üretir (Dalga 0'da yazılır) |
 | `team-overview.html` | ekip özeti; geliştirme için kaynak değil |

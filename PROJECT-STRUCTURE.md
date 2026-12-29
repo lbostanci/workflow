@@ -34,6 +34,10 @@ tests/
   WorkflowEngine.Scenarios/            # JSON şema + komut dizisi → beklenen state (data-driven)
   WorkflowEngine.Architecture.Tests/   # reflection tabanlı kural testleri: katman bağımlılığı, sealed, Async/ct, ham SQL yalnız ISqlDialect (W0-04)
   WorkflowEngine.SqlServer.Tests/      # Testcontainers MsSql ile aynı sözleşme testleri (P-12)
+schemas/
+  scheme.schema.json                   # şema JSON sözleşmesi (karar #35); K-09 ile senkron
+scripts/
+  validate-scheme.py                   # JSON Schema doğrulama (CI); task-status.sh W0-03
 samples/
   InvoiceApproval/                     # concepts/scheme.md'deki örnek şema + minimal host
 ```

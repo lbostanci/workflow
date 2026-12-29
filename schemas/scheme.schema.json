@@ -1,0 +1,367 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://workflow-engine.local/schemas/scheme.schema.json",
+  "title": "WorkflowEngine scheme definition",
+  "description": "Şema JSON sözleşmesi. Kaynak: concepts/*.md 'Alanlar' bölümleri ve K-04/K-01/K-02/K-05/K-06/K-07/K-08/K-18/SP-01/SP-02/V-01/N-01 görevlerindeki record tanımları. Yapısal kurallar burada; çapraz referans kuralları (SCH001–SCH098) SchemeValidator'da (K-10). Enum yazımı bağlayıcıdır: parametre type, visibility, mode, backoff küçük harf; diğer enum'lar PascalCase (K-09 converter okurken büyük/küçük harfe duyarsız, yazarken bu kanonik biçim).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["code", "version", "activities", "transitions"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "namespace": { "$ref": "#/$defs/namespace" },
+    "code": { "$ref": "#/$defs/name", "description": "Şema kodu; tam ad namespace/code" },
+    "visibility": { "type": "string", "enum": ["private", "public"], "default": "private", "description": "Call Activity ile başka namespace'lerden çağrılabilirlik (N-01)" },
+    "version": { "$ref": "#/$defs/semver", "description": "SemVer; yazar verir (V-01)" },
+    "isActive": { "type": "boolean", "default": false, "description": "Kaydederken false doğar; SetActiveAsync ile değişir" },
+    "basedOn": { "$ref": "#/$defs/semver", "description": "'Farklı kaydet'in çıktığı versiyon; hash'e girmez (V-01, E-04)" },
+    "schemeId": { "type": "string", "format": "uuid", "description": "Yalnız okuma; store atar" },
+    "supersededBy": { "type": ["string", "null"], "format": "uuid", "description": "Yalnız okuma" },
+    "definitionHash": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "Yalnız okuma; kanonik içerik SHA-256 (K-09)" },
+    "tenantId": { "type": ["string", "null"], "description": "Tenant anahtarı; null = tenant'sız (T-01)" },
+    "defaultCalendar": { "$ref": "#/$defs/name", "description": "Takvim adı; ICalendarStore'da var olmalı (SCH015)" },
+    "stages": { "type": "array", "items": { "$ref": "#/$defs/stage" }, "description": "Activity'lerin üstünde gruplama (K-18)" },
+    "parameters": { "type": "array", "items": { "$ref": "#/$defs/parameter" } },
+    "actors": { "type": "array", "items": { "$ref": "#/$defs/actor" } },
+    "commands": { "type": "array", "items": { "$ref": "#/$defs/command" } },
+    "timers": { "type": "array", "items": { "$ref": "#/$defs/timer" } },
+    "activities": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/activity" } },
+    "transitions": { "type": "array", "items": { "$ref": "#/$defs/transition" } },
+    "localization": { "$ref": "#/$defs/localization" },
+    "designer": { "type": "object", "description": "Tasarımcı koordinatları; motor okumaz, hash'e girmez" }
+  },
+
+  "$defs": {
+    "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "namespace": {
+      "type": "string",
+      "pattern": "^$|^[a-z0-9_-]+(\\.[a-z0-9_-]+)*$",
+      "description": "Küçük harf segmentler, '.' ile; boş = kök (validator uyarı, SCH021)"
+    },
+    "semver": { "type": "string", "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$" },
+    "versionPattern": {
+      "type": "string",
+      "pattern": "^(\\*|(0|[1-9]\\d*)\\.\\*|(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.\\*|(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*))$",
+      "description": "Sabit sürüm ya da '*' yalnız sondan itibaren: 1.1.3, 1.1.*, 1.*, * (V-01)"
+    },
+    "duration": {
+      "description": "WorkDuration (K-00): saf sayı = ms; ya da '<n> <birim>' dizisi; birimler ms s m h d w whours wdays wmonth wyears wd wh",
+      "oneOf": [
+        { "type": "integer", "minimum": 0 },
+        { "type": "string", "pattern": "^\\s*\\d+(\\s*(wmonth|wyears|whours|wdays|wd|wh|ms|s|m|h|d|w))(\\s+\\d+\\s*(wmonth|wyears|whours|wdays|wd|wh|ms|s|m|h|d|w))*\\s*$" }
+      ]
+    },
+    "slaThreshold": {
+      "description": "expected'a göre yüzde ('80%') ya da mutlak süre ('4 whours')",
+      "anyOf": [ { "type": "string", "pattern": "^\\d{1,3}%$" }, { "$ref": "#/$defs/duration" } ]
+    },
+    "cultureMap": { "type": "object", "additionalProperties": { "type": "string" }, "propertyNames": { "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$" } },
+    "annotations": { "type": "object", "description": "Serbest metadata; motor okumaz (K-17)" },
+
+    "namedReference": {
+      "type": "object", "additionalProperties": false, "required": ["name"],
+      "properties": { "name": { "$ref": "#/$defs/name" }, "parameter": { "description": "Action/rule'a özgü serbest JSON; yerleşik action'lar için yapı aşağıda (A-01)" } }
+    },
+
+    "sla": {
+      "type": "object", "additionalProperties": false, "required": ["expected", "breachAt"],
+      "properties": {
+        "expected": { "$ref": "#/$defs/duration" },
+        "warnAt": { "type": "array", "items": { "$ref": "#/$defs/slaThreshold" } },
+        "breachAt": { "$ref": "#/$defs/slaThreshold" },
+        "calendar": { "$ref": "#/$defs/name" }
+      }
+    },
+
+    "stage": {
+      "type": "object", "additionalProperties": false, "required": ["name", "order"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "order": { "type": "integer", "description": "Yalnız sıralama/raporlama; benzersiz (SCH019)" },
+        "displayName": { "type": "string" },
+        "sla": { "$ref": "#/$defs/sla" },
+        "annotations": { "$ref": "#/$defs/annotations" }
+      }
+    },
+
+    "parameter": {
+      "type": "object", "additionalProperties": false, "required": ["name", "type"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "type": { "type": "string", "enum": ["string", "number", "integer", "boolean", "dateTime", "object", "array"] },
+        "clrType": { "type": "string", "description": "İsteğe bağlı CLR tipi (System.Decimal gibi)" },
+        "purpose": { "type": "string", "enum": ["Temporary", "Persistence", "System"], "default": "Persistence" },
+        "isIndexed": { "type": "boolean", "default": false },
+        "defaultValue": {}
+      }
+    },
+
+    "actor": {
+      "type": "object", "additionalProperties": false, "required": ["name", "rule"],
+      "properties": { "name": { "$ref": "#/$defs/name" }, "rule": { "$ref": "#/$defs/namedReference" } }
+    },
+
+    "command": {
+      "type": "object", "additionalProperties": false, "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "inputParameters": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["name"],
+            "properties": {
+              "name": { "$ref": "#/$defs/name", "description": "parameters[] içinde tanımlı olmalı (SCH016)" },
+              "isRequired": { "type": "boolean", "default": false },
+              "isPersistent": { "type": "boolean", "default": false },
+              "defaultValue": {}
+            }
+          }
+        },
+        "localizedName": { "$ref": "#/$defs/cultureMap" }
+      }
+    },
+
+    "timer": {
+      "type": "object", "additionalProperties": false, "required": ["name", "type"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "type": { "type": "string", "enum": ["Interval", "Time", "Date", "DateAndTime", "Expression"] },
+        "value": { "type": ["string", "integer"], "description": "Interval: WorkDuration; Time: HH:mm; Date: yyyy-MM-dd; DateAndTime: ISO-8601" },
+        "engine": { "$ref": "#/$defs/name" },
+        "expression": { "type": "string", "minLength": 1 },
+        "calendar": { "$ref": "#/$defs/name" },
+        "notOverrideIfExists": { "type": "boolean", "default": false }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "Interval" } } }, "then": { "required": ["value"], "properties": { "value": { "$ref": "#/$defs/duration" } } } },
+        { "if": { "properties": { "type": { "const": "Time" } } }, "then": { "required": ["value"], "properties": { "value": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" } } } },
+        { "if": { "properties": { "type": { "const": "Date" } } }, "then": { "required": ["value"], "properties": { "value": { "type": "string", "format": "date" } } } },
+        { "if": { "properties": { "type": { "const": "DateAndTime" } } }, "then": { "required": ["value"], "properties": { "value": { "type": "string", "format": "date-time" } } } },
+        { "if": { "properties": { "type": { "const": "Expression" } } }, "then": { "required": ["expression"], "not": { "required": ["value"] } } }
+      ]
+    },
+
+    "retryPolicy": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "maxAttempts": { "type": "integer", "minimum": 1 },
+        "backoff": { "type": "string", "enum": ["exponential"], "description": "Dokümanda yalnız exponential tanımlı (R-12 RetryPolicy); başka strateji eklenince buraya" },
+        "initialDelay": { "$ref": "#/$defs/duration" }
+      }
+    },
+
+    "actionReference": {
+      "type": "object", "additionalProperties": false, "required": ["action"],
+      "properties": {
+        "order": { "type": "integer", "minimum": 0 },
+        "action": { "$ref": "#/$defs/namedReference" },
+        "mode": { "type": "string", "enum": ["inline", "outbox"], "default": "inline" },
+        "retry": { "$ref": "#/$defs/retryPolicy", "description": "Yalnız outbox için anlamlı" }
+      },
+      "allOf": [
+        { "if": { "properties": { "action": { "properties": { "name": { "const": "SetParameter" } } } } }, "then": { "properties": { "action": { "properties": { "parameter": { "$ref": "#/$defs/builtin/SetParameter" } } }, "mode": { "const": "inline" } } } },
+        { "if": { "properties": { "action": { "properties": { "name": { "const": "HttpCall" } } } } }, "then": { "properties": { "action": { "properties": { "parameter": { "$ref": "#/$defs/builtin/HttpCall" } } } } } },
+        { "if": { "properties": { "action": { "properties": { "name": { "const": "PublishEvent" } } } } }, "then": { "properties": { "action": { "properties": { "parameter": { "$ref": "#/$defs/builtin/PublishEvent" } } } } } },
+        { "if": { "properties": { "action": { "properties": { "name": { "const": "Log" } } } } }, "then": { "properties": { "action": { "properties": { "parameter": { "$ref": "#/$defs/builtin/Log" } } }, "mode": { "const": "inline" } } } }
+      ]
+    },
+
+    "exceptionHandler": {
+      "type": "object", "additionalProperties": false, "required": ["exceptions", "type"],
+      "properties": {
+        "order": { "type": "integer" },
+        "exceptions": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "Tam CLR tip adı ya da '*'" },
+        "type": { "type": "string", "enum": ["SetActivity", "SetState", "Retry", "Ignore"] },
+        "target": { "$ref": "#/$defs/name", "description": "SetActivity: activity adı; SetState: state (isForSetState) (SCH017)" },
+        "retryCount": { "type": "integer", "minimum": 1 }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "enum": ["SetActivity", "SetState"] } } }, "then": { "required": ["target"] } },
+        { "if": { "properties": { "type": { "const": "Retry" } } }, "then": { "required": ["retryCount"] } }
+      ]
+    },
+
+    "activityTimeout": {
+      "type": "object", "additionalProperties": false, "required": ["interval", "type"],
+      "properties": {
+        "interval": { "$ref": "#/$defs/duration" },
+        "type": { "type": "string", "enum": ["SetActivity", "SetState", "Retry"] },
+        "target": { "$ref": "#/$defs/name" }
+      },
+      "if": { "properties": { "type": { "enum": ["SetActivity", "SetState"] } } }, "then": { "required": ["target"] }
+    },
+
+    "subprocess": {
+      "type": "object", "additionalProperties": false, "required": ["scheme"],
+      "properties": {
+        "scheme": { "type": "string", "pattern": "^([a-z0-9_-]+(\\.[a-z0-9_-]+)*/)?[^/\\s]+$", "description": "namespace/code; namespace yoksa çağıranınki (SP-02)" },
+        "version": { "$ref": "#/$defs/versionPattern", "default": "*" },
+        "inputs": { "type": "object", "additionalProperties": { "type": "string" }, "description": "childParam: parentParam; '*': '*' tümü" },
+        "outputs": { "type": "object", "additionalProperties": { "type": "string" }, "description": "parentParam: childParam" },
+        "onParentExit": { "type": "string", "enum": ["Terminate", "Detach"], "default": "Terminate" }
+      }
+    },
+
+    "activity": {
+      "type": "object", "additionalProperties": false, "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "state": { "type": "string", "description": "Dışa görünen durum; birden fazla activity aynı state'i paylaşabilir" },
+        "stage": { "$ref": "#/$defs/name", "description": "stages[] içinde tanımlı (SCH018)" },
+        "isInitial": { "type": "boolean", "default": false, "description": "Tam bir activity'de true (SCH001)" },
+        "isFinal": { "type": "boolean", "default": false },
+        "isForSetState": { "type": "boolean", "default": false, "description": "Aynı state için en fazla bir activity (SCH010)" },
+        "isAutoSchemeUpdate": { "type": "boolean", "default": false },
+        "implementation": { "type": "array", "items": { "$ref": "#/$defs/actionReference" } },
+        "preExecutionImplementation": { "type": "array", "items": { "$ref": "#/$defs/actionReference" }, "description": "Modelde var, davranış v2 (PreExecution)" },
+        "exceptionsHandlers": { "type": "array", "items": { "$ref": "#/$defs/exceptionHandler" } },
+        "executionTimeout": { "$ref": "#/$defs/activityTimeout" },
+        "idleTimeout": { "$ref": "#/$defs/activityTimeout" },
+        "sla": { "$ref": "#/$defs/sla" },
+        "annotations": { "$ref": "#/$defs/annotations" },
+        "nestingLevel": { "type": "integer", "minimum": 0, "default": 0, "description": "Fork modeli (SP-01); MVP'de 0 dışı reddedilir" },
+        "subprocess": { "oneOf": [ { "$ref": "#/$defs/subprocess" }, { "type": "null" } ] },
+        "disablePersistState": { "type": "boolean", "default": false },
+        "disablePersistParameters": { "type": "boolean", "default": false },
+        "disablePersistTransitionHistory": { "type": "boolean", "default": false }
+      }
+    },
+
+    "trigger": {
+      "type": "object", "additionalProperties": false, "required": ["type"],
+      "properties": {
+        "type": { "type": "string", "enum": ["Command", "Auto", "Timer", "Subprocess"] },
+        "command": { "$ref": "#/$defs/name", "description": "commands[] içinde (SCH006)" },
+        "timer": { "$ref": "#/$defs/name", "description": "timers[] içinde (SCH007)" },
+        "event": { "type": "string", "enum": ["Completed", "Failed"], "description": "Yalnız Subprocess; Completed = child Finalized, Failed = child Terminated" }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "Command" } } }, "then": { "required": ["command"], "not": { "anyOf": [ { "required": ["timer"] }, { "required": ["event"] } ] } } },
+        { "if": { "properties": { "type": { "const": "Timer" } } }, "then": { "required": ["timer"], "not": { "anyOf": [ { "required": ["command"] }, { "required": ["event"] } ] } } },
+        { "if": { "properties": { "type": { "const": "Subprocess" } } }, "then": { "required": ["event"], "not": { "anyOf": [ { "required": ["command"] }, { "required": ["timer"] } ] } } },
+        { "if": { "properties": { "type": { "const": "Auto" } } }, "then": { "not": { "anyOf": [ { "required": ["command"] }, { "required": ["timer"] }, { "required": ["event"] } ] } } }
+      ]
+    },
+
+    "condition": {
+      "type": "object", "additionalProperties": false, "required": ["type"],
+      "properties": {
+        "type": { "type": "string", "enum": ["Always", "Action", "Expression", "Otherwise"] },
+        "action": { "$ref": "#/$defs/namedReference" },
+        "engine": { "$ref": "#/$defs/name", "description": "İzin listesinde olmalı (SCH013); yoksa varsayılan motor" },
+        "expression": { "type": "string", "minLength": 1 },
+        "resultOnPreExecution": { "type": "boolean" }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "Action" } } }, "then": { "required": ["action"] } },
+        { "if": { "properties": { "type": { "const": "Expression" } } }, "then": { "required": ["expression"] } },
+        { "if": { "properties": { "type": { "enum": ["Always", "Otherwise"] } } }, "then": { "not": { "anyOf": [ { "required": ["action"] }, { "required": ["expression"] } ] } } }
+      ]
+    },
+
+    "restriction": {
+      "type": "object", "additionalProperties": false, "required": ["type", "actor"],
+      "properties": {
+        "type": { "type": "string", "enum": ["Allow", "Restrict"] },
+        "actor": { "$ref": "#/$defs/name", "description": "actors[] içinde (SCH008)" }
+      }
+    },
+
+    "transition": {
+      "type": "object", "additionalProperties": false, "required": ["name", "from", "to", "trigger", "conditions"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "from": { "$ref": "#/$defs/name" },
+        "to": { "$ref": "#/$defs/name" },
+        "classifier": { "type": "string", "enum": ["NotSpecified", "Direct", "Reverse"], "default": "NotSpecified" },
+        "trigger": { "$ref": "#/$defs/trigger" },
+        "conditions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/condition" }, "description": "En az bir condition (SCH005, karar #12)" },
+        "conditionsConcatenation": { "type": "string", "enum": ["And", "Or"], "default": "And" },
+        "restrictions": { "type": "array", "items": { "$ref": "#/$defs/restriction" } },
+        "allowConcatenation": { "type": "string", "enum": ["And", "Or"], "default": "And" },
+        "restrictConcatenation": { "type": "string", "enum": ["And", "Or"], "default": "And" },
+        "annotations": { "$ref": "#/$defs/annotations" },
+        "isFork": { "type": "boolean", "default": false, "description": "Fork modeli (SP-01); MVP'de true reddedilir (SCH090)" },
+        "subprocessInOut": { "type": "string", "enum": ["Auto", "Start", "Finalize"], "default": "Auto" },
+        "mergeViaSetState": { "type": "boolean", "default": false },
+        "disableParentStateControl": { "type": "boolean", "default": false }
+      }
+    },
+
+    "localization": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "states": { "type": "object", "additionalProperties": { "$ref": "#/$defs/cultureMap" } },
+        "commands": { "type": "object", "additionalProperties": { "$ref": "#/$defs/cultureMap" } }
+      }
+    },
+
+    "templateString": { "type": "string", "description": "ParameterTemplate: {Param}, {process.id}, {process.schemeCode}, {process.activity}, {process.tenantId}, {process.identityId}, {now}, {outbox.itemId}; kaçış {{ }}; '=' önekli değer ifadedir (A-01)" },
+    "templateJson": { "description": "JSON ağacı; her yaprak şablon ya da '=' ifade" },
+    "stringMap": { "type": "object", "additionalProperties": { "$ref": "#/$defs/templateString" } },
+
+    "builtin": {
+      "SetParameter": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "values": { "type": "object", "additionalProperties": { "$ref": "#/$defs/templateString" } },
+          "expressions": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1 } },
+          "remove": { "type": "array", "items": { "$ref": "#/$defs/name" } },
+          "purpose": { "type": "string", "enum": ["persistent", "temporary"], "default": "persistent" },
+          "engine": { "$ref": "#/$defs/name" }
+        },
+        "anyOf": [ { "required": ["values"] }, { "required": ["expressions"] }, { "required": ["remove"] } ]
+      },
+      "HttpCall": {
+        "type": "object", "additionalProperties": false, "required": ["client", "url"],
+        "properties": {
+          "client": { "$ref": "#/$defs/name", "description": "Host'ta AddHttpClient(\"<ad>\") ile tanımlı adlı istemci" },
+          "method": { "type": "string", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"], "default": "GET" },
+          "url": { "type": "string", "minLength": 1, "pattern": "^(?![a-zA-Z][a-zA-Z0-9+.-]*://).*$", "description": "Göreli yol şablonu; mutlak URL yasak (SCH031)" },
+          "headers": { "$ref": "#/$defs/stringMap" },
+          "query": { "$ref": "#/$defs/stringMap" },
+          "body": { "$ref": "#/$defs/templateJson" },
+          "bodyFormat": { "type": "string", "enum": ["json", "form", "raw"], "default": "json" },
+          "contentType": { "type": "string", "description": "Yalnız bodyFormat=raw" },
+          "timeout": { "$ref": "#/$defs/duration", "default": "30 s", "description": "ExecutionTimeout'tan küçük olmalı (SCH031)" },
+          "expectStatus": { "type": "array", "items": { "type": "integer", "minimum": 100, "maximum": 599 } },
+          "idempotencyKey": { "type": "boolean", "default": true },
+          "response": {
+            "type": "object", "additionalProperties": false,
+            "properties": {
+              "into": { "$ref": "#/$defs/name" },
+              "map": { "type": "object", "additionalProperties": { "type": "string", "pattern": "^(\\$(\\.[A-Za-z_][A-Za-z0-9_]*|\\[\\d+\\])*|=.+)$", "description": "JSON yol ($.a.b[0]) ya da '=' ifade" } },
+              "headersMap": { "type": "object", "additionalProperties": { "type": "string" } },
+              "statusInto": { "$ref": "#/$defs/name" },
+              "purpose": { "type": "string", "enum": ["persistent", "temporary"], "default": "persistent" },
+              "missing": { "type": "string", "enum": ["null", "skip", "error"], "default": "null" }
+            }
+          },
+          "onError": {
+            "type": "object", "additionalProperties": false,
+            "properties": {
+              "statusInto": { "$ref": "#/$defs/name" },
+              "bodyInto": { "$ref": "#/$defs/name" },
+              "treatAsSuccess": { "type": "array", "items": { "type": "integer", "minimum": 100, "maximum": 599 } },
+              "retryOn": { "type": "array", "items": { "type": "integer", "minimum": 100, "maximum": 599 } },
+              "retryAfterHeader": { "type": "boolean", "default": true }
+            }
+          }
+        }
+      },
+      "PublishEvent": {
+        "type": "object", "additionalProperties": false, "required": ["type"],
+        "properties": {
+          "type": { "type": "string", "pattern": "^Custom\\.[A-Za-z0-9_.-]+$" },
+          "payload": { "$ref": "#/$defs/templateJson" }
+        }
+      },
+      "Log": {
+        "type": "object", "additionalProperties": false, "required": ["message"],
+        "properties": {
+          "level": { "type": "string", "enum": ["Trace", "Debug", "Information", "Warning", "Error"], "default": "Information" },
+          "message": { "$ref": "#/$defs/templateString" }
+        }
+      }
+    }
+  }
+}

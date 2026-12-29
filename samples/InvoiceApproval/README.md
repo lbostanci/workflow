@@ -43,6 +43,8 @@ Draft ──Submit[Owner]──► Review ──Approve[Manager, Amount≤10000]
 
 Namespace yetkisi (N-03) testleri bu şemayı şu grant'larla kullanır: `("finance.*", Department, "finance", Read|Create|Update|Activate|Manage)` ve `("procurement.*", Service, "procurement", Read|Create|Update)`. Kimlikler: `u-finance` (Departments=["finance"]), `u-proc` (Services=["procurement"]), `u-nobody`. `ISubjectResolver` test implementasyonu `FakeSubjectResolver.cs`.
 
+Şema `schemas/scheme.schema.json`'a uyar; `python scripts/validate-scheme.py` ile doğrulanır (karar #35). Editörde otomatik tamamlama için dosyanın başına `"$schema": "../../schemas/scheme.schema.json"` eklenebilir.
+
 Call Activity (bileşen alt süreç) bu şemada **yok**; MVP'de validator onu reddeder. v1.1'de SP-03 ayrı `samples/CreditCheck/scheme.json` ve bu şemanın `scheme.v2.json` varyantını ekler.
 
 ## Testlerde kullanılacak kimlikler
